@@ -212,7 +212,7 @@ pub async fn list() -> Json<Value> {
 #[derive(Deserialize)]
 pub struct Install { #[serde(default)] options: HashMap<String, String> }
 
-pub async fn install(Path(id): Path<String>, Json(r): Json<Install>) -> Result<String, ApiErr> {
+pub async fn install(axum::extract::State(st): axum::extract::State<crate::AppState>, Path(id): Path<String>, Json(r): Json<Install>) -> Result<String, ApiErr> {
     let app = CATALOG.iter().find(|a| a.id == id).ok_or((StatusCode::NOT_FOUND, "unknown app".into()))?;
     let mut yml = app.compose.to_string();
     for o in app.opts {
@@ -229,7 +229,12 @@ pub async fn install(Path(id): Path<String>, Json(r): Json<Install>) -> Result<S
     let dir = root().join(&id);
     tokio::fs::create_dir_all(dir.join("data")).await.map_err(ise)?;
     tokio::fs::write(dir.join("compose.yml"), yml).await.map_err(ise)?;
-    compose(&id, &["-f", "compose.yml", "up", "-d", "--pull", "missing"]).await
+    let out = compose(&id, &["-f", "compose.yml", "up", "-d", "--pull", "missing"]).await;
+    match &out {
+        Ok(_) => crate::notify::push(&st, "success", format!("{} is running", app.name), format!("Installed on port {}.", app.port)).await,
+        Err(e) => crate::notify::push(&st, "error", format!("{} failed to install", app.name), e.1.chars().take(200).collect::<String>()).await,
+    }
+    out
 }
 
 pub async fn action(Path((id, action)): Path<(String, String)>) -> Result<String, ApiErr> {

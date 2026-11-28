@@ -131,3 +131,51 @@ pub async fn power(Path(action): Path<String>) -> Result<&'static str, ApiErr> {
     let verb = match action.as_str() { "reboot" => "reboot", "shutdown" => "poweroff", _ => return Err((StatusCode::BAD_REQUEST, "bad action".into())) };
     run_ok("sudo", &["-n", "systemctl", verb]).await.map(|_| "ok")
 }
+
+// ---------- Scheduled power ----------
+
+#[derive(Deserialize)]
+pub struct Sched { action: String, minutes: u32 }
+
+pub async fn schedule(Json(s): Json<Sched>) -> Result<&'static str, ApiErr> {
+    if s.minutes == 0 || s.minutes > 24 * 60 { return Err((StatusCode::BAD_REQUEST, "pick 1 minute to 24 hours".into())); }
+    let flag = match s.action.as_str() { "reboot" => "-r", "shutdown" => "-P", _ => return Err((StatusCode::BAD_REQUEST, "bad action".into())) };
+    run_ok("sudo", &["-n", "/usr/sbin/shutdown", flag, &format!("+{}", s.minutes), "Scheduled from Home Server"]).await.map(|_| "ok")
+}
+
+pub async fn schedule_cancel() -> Result<&'static str, ApiErr> {
+    run_ok("sudo", &["-n", "/usr/sbin/shutdown", "-c"]).await.map(|_| "ok")
+}
+
+/// systemd writes the pending shutdown here: USEC=<when> and MODE=reboot|poweroff.
+pub async fn schedule_status() -> Json<Value> {
+    let s = tokio::fs::read_to_string("/run/systemd/shutdown/scheduled").await.unwrap_or_default();
+    let get = |k: &str| s.lines().find_map(|l| l.strip_prefix(k)).map(str::to_string);
+    let at = get("USEC=").and_then(|u| u.parse::<i64>().ok()).map(|u| u / 1000);
+    Json(json!({ "scheduled": at.is_some(), "at": at, "mode": get("MODE=") }))
+}
+
+// ---------- Dashboard password ----------
+
+#[derive(Deserialize)]
+pub struct PwChange { current: String, new: String }
+
+pub async fn change_password(axum::extract::State(s): axum::extract::State<crate::AppState>, Json(p): Json<PwChange>) -> Result<&'static str, ApiErr> {
+    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    let cur = s.password.read().await.clone();
+    if !crate::auth::constant_eq(p.current.as_bytes(), cur.as_bytes()) {
+        return Err((StatusCode::UNAUTHORIZED, "Current password is wrong".into()));
+    }
+    if p.new.chars().count() < 10 || p.new.contains(['\n', '\r']) {
+        return Err((StatusCode::BAD_REQUEST, "Use at least 10 characters".into()));
+    }
+    let env_path = std::env::var("HS_ENV_FILE").unwrap_or_else(|_| ".env".into());
+    let old = tokio::fs::read_to_string(&env_path).await.unwrap_or_default();
+    let quoted = format!("HS_PASSWORD=\"{}\"", p.new.replace('\\', "\\\\").replace('"', "\\\""));
+    let mut found = false;
+    let mut lines: Vec<String> = old.lines().map(|l| if l.starts_with("HS_PASSWORD=") { found = true; quoted.clone() } else { l.to_string() }).collect();
+    if !found { lines.push(quoted); }
+    tokio::fs::write(&env_path, lines.join("\n") + "\n").await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    *s.password.write().await = p.new;
+    Ok("ok")
+}

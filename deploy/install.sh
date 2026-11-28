@@ -96,6 +96,13 @@ Restart=on-failure
 WantedBy=multi-user.target
 EOF
 
+# Narrow passwordless sudo for the dashboard: SMART health, service controls, power.
+sudo tee /etc/sudoers.d/home-server >/dev/null <<EOF
+$USER_NAME ALL=(root) NOPASSWD: /usr/sbin/smartctl -H *, /usr/bin/systemctl start *, /usr/bin/systemctl stop *, /usr/bin/systemctl restart *, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /usr/sbin/shutdown
+EOF
+sudo chmod 440 /etc/sudoers.d/home-server
+sudo visudo -cf /etc/sudoers.d/home-server
+
 sudo systemctl daemon-reload
 sudo systemctl enable --now ssh xrdp home-server-vnc home-server
 sudo systemctl restart home-server

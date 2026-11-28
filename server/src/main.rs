@@ -6,6 +6,8 @@ mod extra;
 mod files;
 mod history;
 mod gemini;
+mod notify;
+mod todos;
 mod stats;
 mod terminal;
 mod tools;
@@ -25,6 +27,8 @@ pub struct AppState {
     pub agents: agents::Registry,
     pub sys: Arc<tokio::sync::Mutex<sysinfo::System>>,
     pub history: history::Shared,
+    pub notes: notify::Shared,
+    pub password: Arc<tokio::sync::RwLock<String>>,
 }
 
 pub struct Config {
@@ -71,7 +75,10 @@ async fn main() -> anyhow::Result<()> {
         agents: agents::Registry::default(),
         sys: Arc::new(tokio::sync::Mutex::new(sysinfo::System::new_all())),
         history: Default::default(),
+        notes: notify::load(),
+        password: Arc::new(tokio::sync::RwLock::new(config.password.clone())),
     };
+    notify::spawn_watch(state.clone());
     history::spawn(state.clone());
     browsers::spawn_keeper(state.clone());
 
@@ -103,7 +110,15 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/browsers/:id/tabs", get(browsers::tabs).post(browsers::new_tab))
         .route("/api/browsers/:id/tabs/:tab", axum::routing::delete(browsers::close_tab))
         .route("/ws/browser/:id/:tab", get(browsers::ws))
-        .route("/api/ai/chat", post(gemini::chat))
+        .route("/api/ai/stream", post(gemini::stream))
+        .route("/api/ai/models", get(gemini::models))
+        .route("/api/ai/search", post(gemini::search))
+        .route("/api/notifications", get(notify::list).delete(notify::clear))
+        .route("/api/notifications/read", post(notify::read_all))
+        .route("/api/todos", get(todos::list).post(todos::add).delete(todos::clear_done))
+        .route("/api/todos/:id", axum::routing::patch(todos::update).delete(todos::remove))
+        .route("/api/power/schedule", get(extra::schedule_status).post(extra::schedule).delete(extra::schedule_cancel))
+        .route("/api/password", post(extra::change_password))
         .route("/api/agents", get(agents::list).post(agents::spawn))
         .route("/api/agents/:id", get(agents::get).delete(agents::cancel))
         .route("/ws/terminal", get(terminal::ws))

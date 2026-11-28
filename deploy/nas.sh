@@ -48,7 +48,7 @@ sudo systemctl enable --now wsdd2 2>/dev/null || true
 
 # Let the dashboard read SMART health and control services without a password prompt.
 sudo tee /etc/sudoers.d/home-server >/dev/null <<EOF
-$USER_NAME ALL=(root) NOPASSWD: /usr/sbin/smartctl -H *, /usr/bin/systemctl start *, /usr/bin/systemctl stop *, /usr/bin/systemctl restart *, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff
+$USER_NAME ALL=(root) NOPASSWD: /usr/sbin/smartctl -H *, /usr/bin/systemctl start *, /usr/bin/systemctl stop *, /usr/bin/systemctl restart *, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /usr/sbin/shutdown
 EOF
 sudo chmod 440 /etc/sudoers.d/home-server
 sudo visudo -cf /etc/sudoers.d/home-server

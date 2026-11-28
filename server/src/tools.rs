@@ -27,6 +27,16 @@ pub fn declarations(allow_spawn: bool) -> Value {
             }, "required": ["path", "content"] }
         }),
         json!({
+            "name": "web_search",
+            "description": "Search the web with Google and get a grounded answer with sources. Use for anything current: versions, docs, prices, news, how-tos.",
+            "parameters": { "type": "object", "properties": { "query": { "type": "string" } }, "required": ["query"] }
+        }),
+        json!({
+            "name": "add_todo",
+            "description": "Add an item to the owner's to-do list on the dashboard (for follow-ups they need to do themselves).",
+            "parameters": { "type": "object", "properties": { "label": { "type": "string" } }, "required": ["label"] }
+        }),
+        json!({
             "name": "system_stats",
             "description": "Current CPU, memory, disk, network, temperature and battery stats.",
             "parameters": { "type": "object", "properties": {} }
@@ -88,6 +98,14 @@ pub fn call<'a>(state: &'a AppState, name: &'a str, args: &'a Value) -> futures:
                 Err(e) => json!({ "error": e.to_string() }),
             }
         }
+        "web_search" => match crate::gemini::web_search(state, args["query"].as_str().unwrap_or_default(), None).await {
+            Ok(v) => v,
+            Err(e) => json!({ "error": e.to_string() }),
+        },
+        "add_todo" => match crate::todos::add_label(args["label"].as_str().unwrap_or_default()).await {
+            Ok(_) => json!({ "ok": true }),
+            Err(e) => json!({ "error": e.1 }),
+        },
         "system_stats" => serde_json::to_value(crate::stats::collect(state).await).unwrap_or_default(),
         "spawn_agent" => {
             let id = crate::agents::start(

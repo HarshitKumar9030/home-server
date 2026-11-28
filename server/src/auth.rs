@@ -43,7 +43,7 @@ fn valid_session(secret: &str, value: &str) -> bool {
     constant_eq(sig.as_bytes(), sign(secret, payload).as_bytes()) && exp > chrono::Utc::now().timestamp()
 }
 
-fn constant_eq(a: &[u8], b: &[u8]) -> bool {
+pub fn constant_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
@@ -55,7 +55,7 @@ pub struct Login {
 pub async fn login(State(s): State<AppState>, jar: CookieJar, Json(body): Json<Login>) -> Response {
     // Small delay blunts brute force over the public tunnel.
     tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-    let pw = &s.config.password;
+    let pw = s.password.read().await.clone();
     if pw.is_empty() || !constant_eq(body.password.as_bytes(), pw.as_bytes()) {
         return (StatusCode::UNAUTHORIZED, "invalid password").into_response();
     }

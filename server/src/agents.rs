@@ -56,19 +56,23 @@ pub async fn start(state: AppState, name: String, goal: String) -> Uuid {
                 }
             }
         });
-        let out = gemini::run_loop(&st, &mut contents, false, AGENT_SYSTEM, 40, |s| {
-            let _ = tx.send(s);
+        let opts = gemini::Opts::default_for(&st);
+        let out = gemini::run_loop(&st, &mut contents, false, AGENT_SYSTEM, 40, &opts, |s| {
+            if s.kind != "status" { let _ = tx.send(s); }
         })
         .await;
         drop(tx);
         let _ = writer.await;
         let mut guard = log.0.write().await;
+        let mut note = None;
         if let Some(a) = guard.get_mut(&id) {
             match out {
-                Ok(r) => { a.status = "done".into(); a.result = Some(r); }
-                Err(e) => { a.status = "failed".into(); a.result = Some(e.to_string()); }
+                Ok(r) => { a.status = "done".into(); note = Some(("success", format!("Agent finished: {}", a.name), r.chars().take(160).collect::<String>())); a.result = Some(r); }
+                Err(e) => { a.status = "failed".into(); note = Some(("error", format!("Agent failed: {}", a.name), e.to_string())); a.result = Some(e.to_string()); }
             }
         }
+        drop(guard);
+        if let Some((k, t, b)) = note { crate::notify::push(&st, k, t, b).await; }
     });
     if let Some(a) = reg.0.write().await.get_mut(&id) {
         a.abort = Some(task.abort_handle());
