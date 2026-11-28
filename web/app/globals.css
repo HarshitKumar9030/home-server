@@ -368,3 +368,16 @@ a.btn { text-decoration: none; }
   .grid[style*="240px"], .grid[style*="320px"] { grid-template-columns: minmax(0, 1fr) !important; }
 }
 .theme-swatch { box-shadow: 0 0 0 1px var(--ss-ink-5); }
+
+/* Remote browser tabs, after Chrome's tab strip */
+.tab-strip { display: flex; align-items: center; gap: 2px; padding: 6px 8px 0; background: var(--ss-well); overflow-x: auto; scrollbar-width: none; }
+.btab { display: flex; align-items: center; gap: 8px; height: 32px; max-width: 220px; min-width: 0; padding: 0 6px 0 12px; border-radius: 9px 9px 0 0; color: var(--ss-text); cursor: pointer; font-size: 12.5px; overflow: hidden; flex: none; }
+.btab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; max-width: 160px; }
+.btab img { border-radius: 3px; flex: none; }
+.btab:hover { background: var(--ss-ink-2); }
+.btab[data-active] { background: var(--ss-chrome); color: var(--ss-text-strong); }
+.btab-x { width: 20px; height: 20px; border: 0; border-radius: 6px; background: none; color: var(--ss-icon); display: grid; place-items: center; cursor: pointer; flex: none; opacity: .7; }
+.btab-x:hover { background: var(--ss-ink-3); opacity: 1; }
+.browser-load { height: 2px; background: var(--ss-chrome); overflow: hidden; }
+.browser-load i { display: block; height: 100%; background: var(--ss-accent); transform-origin: left; transform: scaleX(0); }
+.browser-bar { border-bottom: 0; }

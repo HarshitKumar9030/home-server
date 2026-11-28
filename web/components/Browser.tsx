@@ -3,12 +3,12 @@
 // (or the dashboard) closes. The viewer speaks CDP through /ws/browser/:id: it streams
 // screencast frames into an <img> and sends mouse, wheel and key input back.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Globe, Lock, Play, Plus, RotateCw, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Globe, Lock, Pause, Play, Plus, RotateCw, Trash2, X } from "lucide-react";
 import { api, wsUrl } from "./api";
 import { AnimatePresence, motion, ARRIVE } from "./motion";
 import { Empty } from "./Illustrations";
 
-type S = { id: string; name: string; created: number; running: boolean; title: string | null; url: string | null };
+type S = { id: string; name: string; created: number; running: boolean; tab_count: number; title: string | null; url: string | null };
 const W = 1280, H = 800;
 
 function BrowserIllo() {
@@ -27,82 +27,163 @@ function BrowserIllo() {
   );
 }
 
+type Tab = { id: string; title: string; url: string; favicon?: string };
+
 function Viewer({ s, onGone }: { s: S; onGone: () => void }) {
+  const [tabs, setTabs] = useState<Tab[]>([]);
+  const [active, setActive] = useState<string | null>(null);
+
+  const loadTabs = useCallback(() => api<Tab[]>(`/api/browsers/${s.id}/tabs`).then((t) => {
+    setTabs(t);
+    setActive((a) => (a && t.some((x) => x.id === a) ? a : t[0]?.id ?? null));
+  }).catch(() => onGone()), [s.id, onGone]);
+  useEffect(() => { loadTabs(); const t = setInterval(loadTabs, 3000); return () => clearInterval(t); }, [loadTabs]);
+
+  const newTab = async (url = "") => {
+    const r = await api<{ id: string }>(`/api/browsers/${s.id}/tabs`, { method: "POST", body: JSON.stringify({ url }) });
+    await loadTabs(); setActive(r.id);
+  };
+  const closeTab = async (id: string) => {
+    if (tabs.length === 1) await newTab();
+    await api(`/api/browsers/${s.id}/tabs/${id}`, { method: "DELETE" });
+    loadTabs();
+  };
+
+  return (
+    <div className="card card-flush browser">
+      <div className="tab-strip">
+        <AnimatePresence initial={false}>
+          {tabs.map((t) => (
+            <motion.div key={t.id} layout initial={{ opacity: 0, width: 0 }} animate={{ opacity: 1, width: "auto" }} exit={{ opacity: 0, width: 0 }}
+              transition={{ duration: 0.22, ease: ARRIVE }} className="btab" data-active={t.id === active || undefined} onClick={() => setActive(t.id)}
+              onAuxClick={(e) => e.button === 1 && closeTab(t.id)}>
+              {t.favicon ? <img src={t.favicon} alt="" width={14} height={14} /> : <Globe size={13} />}
+              <span>{t.title || t.url || "New tab"}</span>
+              <button className="btab-x" aria-label="Close tab" onClick={(e) => { e.stopPropagation(); closeTab(t.id); }}><X size={12} /></button>
+            </motion.div>
+          ))}
+        </AnimatePresence>
+        <button className="btn ghost icon" style={{ width: 26, height: 26 }} title="New tab" onClick={() => newTab()}><Plus size={14} /></button>
+      </div>
+      {active && <TabView key={active} browser={s.id} tab={active} onTitle={loadTabs} onOpen={(u) => newTab(u)} />}
+    </div>
+  );
+}
+
+function TabView({ browser, tab, onTitle, onOpen }: { browser: string; tab: string; onTitle: () => void; onOpen: (u: string) => void }) {
   const img = useRef<HTMLImageElement>(null);
+  const view = useRef<HTMLDivElement>(null);
   const ws = useRef<WebSocket | null>(null);
   const seq = useRef(1);
-  const [url, setUrl] = useState(s.url ?? "");
-  const [editing, setEditing] = useState(false);
+  const waiting = useRef(new Map<number, (r: any) => void>()); // eslint-disable-line @typescript-eslint/no-explicit-any
+  const editing = useRef(false);
+  const [url, setUrl] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [nav, setNav] = useState({ back: false, fwd: false });
   const [state, setState] = useState<"connecting" | "live" | "closed">("connecting");
 
-  const send = useCallback((method: string, params: object = {}) => {
-    if (ws.current?.readyState === 1) ws.current.send(JSON.stringify({ id: seq.current++, method, params }));
-  }, []);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const send = useCallback((method: string, params: object = {}): Promise<any> => new Promise((res) => {
+    if (ws.current?.readyState !== 1) return res(null);
+    const id = seq.current++;
+    waiting.current.set(id, res);
+    ws.current.send(JSON.stringify({ id, method, params }));
+  }), []);
+
+  const refreshHistory = useCallback(async () => {
+    const h = await send("Page.getNavigationHistory");
+    if (!h) return;
+    setNav({ back: h.currentIndex > 0, fwd: h.currentIndex < h.entries.length - 1 });
+    const cur = h.entries[h.currentIndex];
+    if (cur && !editing.current) setUrl(cur.url);
+  }, [send]);
 
   useEffect(() => {
-    const sock = new WebSocket(wsUrl(`/ws/browser/${s.id}`));
+    const sock = new WebSocket(wsUrl(`/ws/browser/${browser}/${tab}`));
     ws.current = sock;
-    sock.onopen = () => {
+    sock.onopen = async () => {
       setState("live");
       send("Page.enable");
+      send("Page.bringToFront");
       send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-      send("Page.startScreencast", { format: "jpeg", quality: 70, maxWidth: W, maxHeight: H, everyNthFrame: 1 });
+      send("Page.startScreencast", { format: "jpeg", quality: 75, maxWidth: W, maxHeight: H, everyNthFrame: 1 });
+      refreshHistory();
     };
     sock.onmessage = (e) => {
       const m = JSON.parse(e.data);
+      if (m.id && waiting.current.has(m.id)) { waiting.current.get(m.id)!(m.result ?? null); waiting.current.delete(m.id); return; }
       if (m.method === "Page.screencastFrame") {
         if (img.current) img.current.src = `data:image/jpeg;base64,${m.params.data}`;
         send("Page.screencastFrameAck", { sessionId: m.params.sessionId });
-      } else if (m.method === "Page.frameNavigated" && !m.params.frame.parentId) {
-        if (!editing) setUrl(m.params.frame.url);
-      }
+      } else if (m.method === "Page.frameStartedLoading") setLoading(true);
+      else if (m.method === "Page.frameStoppedLoading" || m.method === "Page.loadEventFired") { setLoading(false); refreshHistory(); onTitle(); }
+      else if (m.method === "Page.frameNavigated" || m.method === "Page.navigatedWithinDocument") refreshHistory();
+      else if (m.method === "Page.windowOpen") onOpen(m.params.url);
     };
-    sock.onclose = () => { setState("closed"); onGone(); };
-    // Closing the viewer stops streaming only; the browser itself keeps running on the server.
+    sock.onclose = () => setState("closed");
+    // Closing the viewer only stops streaming; the tab keeps running on the server.
     return () => { try { sock.send(JSON.stringify({ id: 0, method: "Page.stopScreencast" })); } catch {} sock.close(); };
-  }, [s.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [browser, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const go = (u: string) => {
+    const target = /^[a-z]+:\/\//i.test(u) ? u : u.includes(".") && !u.includes(" ") ? `https://${u}` : `https://www.google.com/search?q=${encodeURIComponent(u)}`;
+    send("Page.navigate", { url: target });
+    editing.current = false;
+    view.current?.focus();
+  };
+  const step = async (delta: number) => {
+    const h = await send("Page.getNavigationHistory");
+    const e = h?.entries[h.currentIndex + delta];
+    if (e) send("Page.navigateToHistoryEntry", { entryId: e.id });
+  };
 
   const point = (e: React.MouseEvent | React.WheelEvent) => {
     const r = img.current!.getBoundingClientRect();
     return { x: Math.round(((e.clientX - r.left) / r.width) * W), y: Math.round(((e.clientY - r.top) / r.height) * H) };
   };
+  const mods = (e: React.MouseEvent | React.KeyboardEvent) => (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0);
   const mouse = (type: string, e: React.MouseEvent) =>
-    send("Input.dispatchMouseEvent", { type, ...point(e), button: ["left", "middle", "right"][e.button] ?? "left", buttons: e.buttons, clickCount: type === "mouseMoved" ? 0 : 1 });
-  const key = (e: React.KeyboardEvent) => {
+    send("Input.dispatchMouseEvent", { type, ...point(e), modifiers: mods(e), button: type === "mouseMoved" && !e.buttons ? "none" : ["left", "middle", "right"][e.button] ?? "left", buttons: e.buttons, clickCount: type === "mouseMoved" ? 0 : e.detail || 1 });
+  const lastMove = useRef(0);
+  const key = async (e: React.KeyboardEvent) => {
+    const cmd = e.ctrlKey || e.metaKey;
+    // Paste from your clipboard into the remote page.
+    if (cmd && e.key.toLowerCase() === "v") {
+      e.preventDefault();
+      try { const t = await navigator.clipboard.readText(); if (t) send("Input.insertText", { text: t }); } catch {}
+      return;
+    }
     e.preventDefault();
-    const mods = (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0);
-    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) { send("Input.insertText", { text: e.key }); return; }
-    const base = { key: e.key, code: e.code, windowsVirtualKeyCode: e.keyCode, modifiers: mods };
+    if (e.key.length === 1 && !cmd && !e.altKey) { send("Input.insertText", { text: e.key }); return; }
+    const base = { key: e.key, code: e.code, windowsVirtualKeyCode: e.keyCode, nativeVirtualKeyCode: e.keyCode, modifiers: mods(e) };
+    // Map Cmd to Ctrl so shortcuts like select-all and copy work from a Mac.
+    if (e.metaKey) base.modifiers = (base.modifiers & ~4) | 2;
     send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...base });
     send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
   };
-  const go = (u: string) => {
-    const target = /^[a-z]+:\/\//i.test(u) ? u : u.includes(".") && !u.includes(" ") ? `https://${u}` : `https://www.google.com/search?q=${encodeURIComponent(u)}`;
-    send("Page.navigate", { url: target });
-    setEditing(false);
-  };
 
   return (
-    <div className="card card-flush browser">
+    <>
       <div className="browser-bar">
-        <button className="btn ghost icon" title="Back" onClick={() => send("Runtime.evaluate", { expression: "history.back()" })}><ArrowLeft size={15} /></button>
-        <button className="btn ghost icon" title="Forward" onClick={() => send("Runtime.evaluate", { expression: "history.forward()" })}><ArrowRight size={15} /></button>
-        <button className="btn ghost icon" title="Reload" onClick={() => send("Page.reload")}><RotateCw size={14} /></button>
+        <button className="btn ghost icon" title="Back" disabled={!nav.back} onClick={() => step(-1)}><ArrowLeft size={15} /></button>
+        <button className="btn ghost icon" title="Forward" disabled={!nav.fwd} onClick={() => step(1)}><ArrowRight size={15} /></button>
+        <button className="btn ghost icon" title={loading ? "Stop" : "Reload"} onClick={() => send(loading ? "Page.stopLoading" : "Page.reload")}>{loading ? <X size={15} /> : <RotateCw size={14} />}</button>
         <form className="url-pill" onSubmit={(e) => { e.preventDefault(); go(url); }}>
           {url.startsWith("https") ? <Lock size={12} /> : <Globe size={12} />}
-          <input value={url} onFocus={(e) => { setEditing(true); e.target.select(); }} onBlur={() => setEditing(false)} onChange={(e) => setUrl(e.target.value)} />
+          <input value={url} spellCheck={false} onFocus={(e) => { editing.current = true; e.target.select(); }} onBlur={() => { editing.current = false; }} onChange={(e) => setUrl(e.target.value)} />
         </form>
         <span className="badge" data-tone={state === "live" ? "ok" : undefined}>{state === "live" ? "Live" : state === "connecting" ? "Connecting" : "Closed"}</span>
       </div>
-      <div className="browser-view" tabIndex={0} onKeyDown={key}>
+      <div className="browser-load"><motion.i animate={{ scaleX: loading ? 0.8 : 0, opacity: loading ? 1 : 0 }} transition={{ duration: loading ? 2.5 : 0.25, ease: ARRIVE }} /></div>
+      <div className="browser-view" ref={view} tabIndex={0} onKeyDown={key}>
         <img ref={img} alt="" draggable={false}
-          onMouseDown={(e) => { (e.currentTarget.parentElement as HTMLElement).focus(); mouse("mousePressed", e); }}
+          onMouseDown={(e) => { view.current?.focus(); mouse("mousePressed", e); }}
           onMouseUp={(e) => mouse("mouseReleased", e)}
-          onMouseMove={(e) => e.buttons ? mouse("mouseMoved", e) : undefined}
+          onMouseMove={(e) => { const n = performance.now(); if (n - lastMove.current > 30) { lastMove.current = n; mouse("mouseMoved", e); } }}
           onWheel={(e) => send("Input.dispatchMouseEvent", { type: "mouseWheel", ...point(e), deltaX: e.deltaX, deltaY: e.deltaY })}
           onContextMenu={(e) => e.preventDefault()} />
       </div>
-    </div>
+    </>
   );
 }
 
@@ -144,9 +225,11 @@ export default function Browser() {
                   <span className="dot" data-tone={x.running ? "ok" : undefined} style={{ marginTop: 6 }} />
                   <span style={{ minWidth: 0, flex: 1 }}>
                     <span className="strong" style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.title || x.name}</span>
-                    <span className="faint" style={{ display: "block", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.running ? x.url?.replace(/^https?:\/\//, "") : "Stopped, click to resume"}</span>
+                    <span className="faint" style={{ display: "block", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.running ? `${x.tab_count} tab${x.tab_count === 1 ? "" : "s"} · ${x.url?.replace(/^https?:\/\//, "") ?? ""}` : `Paused · ${x.tab_count} tab${x.tab_count === 1 ? "" : "s"} saved, click to resume`}</span>
                   </span>
                   {!x.running && <Play size={13} />}
+                  {x.running && <button className="btn ghost icon" style={{ width: 24, height: 24 }} title="Pause (keeps tabs and logins, frees memory)"
+                    onClick={(e) => { e.stopPropagation(); api(`/api/browsers/${x.id}/stop`, { method: "POST" }).then(load); }}><Pause size={13} /></button>}
                   <button className="btn ghost icon" style={{ width: 24, height: 24 }} title="Close browser"
                     onClick={(e) => { e.stopPropagation(); if (confirm("Close this browser? Its tabs, cookies and logins are deleted.")) api(`/api/browsers/${x.id}`, { method: "DELETE" }).then(() => { if (open === x.id) setOpen(null); load(); }); }}>
                     <Trash2 size={13} />
@@ -157,7 +240,7 @@ export default function Browser() {
           </AnimatePresence>
           {!data.sessions.length && <div className="faint" style={{ padding: 10, fontSize: 12.5 }}>No browsers yet.</div>}
         </div>
-        <div className="faint" style={{ fontSize: 12, lineHeight: 1.5 }}>Browsers run on the server. Close this tab and downloads, uploads and logins keep going.</div>
+        <div className="faint" style={{ fontSize: 12, lineHeight: 1.5 }}>Each browser is a full Chrome profile on the server: logins, cookies, history and open tabs are kept, even across reboots. Downloads save to the NAS in <span className="mono">Downloads</span>.</div>
       </div>
       {cur ? <Viewer key={cur.id} s={cur} onGone={load} /> : (
         <div className="card"><Empty illo={<BrowserIllo />} title="A browser that keeps running">

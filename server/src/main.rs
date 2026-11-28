@@ -73,6 +73,7 @@ async fn main() -> anyhow::Result<()> {
         history: Default::default(),
     };
     history::spawn(state.clone());
+    browsers::spawn_keeper(state.clone());
 
     let protected = Router::new()
         .route("/api/stats", get(stats::stats))
@@ -98,7 +99,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/browsers", get(browsers::list).post(browsers::create))
         .route("/api/browsers/:id", axum::routing::delete(browsers::remove))
         .route("/api/browsers/:id/start", post(browsers::start))
-        .route("/ws/browser/:id", get(browsers::ws))
+        .route("/api/browsers/:id/stop", post(browsers::stop))
+        .route("/api/browsers/:id/tabs", get(browsers::tabs).post(browsers::new_tab))
+        .route("/api/browsers/:id/tabs/:tab", axum::routing::delete(browsers::close_tab))
+        .route("/ws/browser/:id/:tab", get(browsers::ws))
         .route("/api/ai/chat", post(gemini::chat))
         .route("/api/agents", get(agents::list).post(agents::spawn))
         .route("/api/agents/:id", get(agents::get).delete(agents::cancel))
