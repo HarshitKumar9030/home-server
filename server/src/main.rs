@@ -1,0 +1,97 @@
+mod agents;
+mod auth;
+mod gemini;
+mod stats;
+mod terminal;
+mod tools;
+mod vnc;
+
+use axum::{
+    middleware,
+    routing::{get, post},
+    Router,
+};
+use std::{net::SocketAddr, sync::Arc};
+use tower_http::{compression::CompressionLayer, services::ServeDir, services::ServeFile};
+
+#[derive(Clone)]
+pub struct AppState {
+    pub config: Arc<Config>,
+    pub agents: agents::Registry,
+    pub sys: Arc<tokio::sync::Mutex<sysinfo::System>>,
+}
+
+pub struct Config {
+    pub password: String,
+    pub session_secret: String,
+    pub gemini_key: String,
+    pub gemini_model: String,
+    pub vnc_addr: String,
+    pub web_dir: String,
+    pub bind: String,
+}
+
+impl Config {
+    fn from_env() -> Self {
+        let get = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
+        let password = get("FOLIOO_PASSWORD", "");
+        if password.is_empty() {
+            tracing::warn!("FOLIOO_PASSWORD is not set; refusing all logins until it is");
+        }
+        Self {
+            session_secret: get("FOLIOO_SECRET", &auth::random_token()),
+            password,
+            gemini_key: get("GEMINI_API_KEY", ""),
+            gemini_model: get("GEMINI_MODEL", "gemini-3.8-flash"),
+            vnc_addr: get("FOLIOO_VNC_ADDR", "127.0.0.1:5901"),
+            web_dir: get("FOLIOO_WEB_DIR", "../web/out"),
+            bind: get("FOLIOO_BIND", "127.0.0.1:8080"),
+        }
+    }
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let _ = dotenvy::dotenv();
+    tracing_subscriber::fmt()
+        .with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into()))
+        .init();
+
+    let config = Arc::new(Config::from_env());
+    let state = AppState {
+        config: config.clone(),
+        agents: agents::Registry::default(),
+        sys: Arc::new(tokio::sync::Mutex::new(sysinfo::System::new_all())),
+    };
+
+    let protected = Router::new()
+        .route("/api/stats", get(stats::stats))
+        .route("/api/processes", get(stats::processes))
+        .route("/api/services", get(stats::services))
+        .route("/api/services/:name/:action", post(stats::service_action))
+        .route("/api/ai/chat", post(gemini::chat))
+        .route("/api/agents", get(agents::list).post(agents::spawn))
+        .route("/api/agents/:id", get(agents::get).delete(agents::cancel))
+        .route("/ws/terminal", get(terminal::ws))
+        .route("/ws/vnc", get(vnc::ws))
+        .route_layer(middleware::from_fn_with_state(state.clone(), auth::require));
+
+    let web = ServeDir::new(&config.web_dir)
+        .append_index_html_on_directories(true)
+        .fallback(ServeFile::new(format!("{}/index.html", config.web_dir)));
+
+    let app = Router::new()
+        .route("/api/login", post(auth::login))
+        .route("/api/logout", post(auth::logout))
+        .route("/api/health", get(|| async { "ok" }))
+        .merge(protected)
+        .fallback_service(web)
+        .layer(CompressionLayer::new())
+        .with_state(state);
+
+    let addr: SocketAddr = config.bind.parse()?;
+    tracing::info!("Folioo listening on http://{addr}");
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    axum::serve(listener, app).await?;
+    Ok(())
+}
