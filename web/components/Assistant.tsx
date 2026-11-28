@@ -12,7 +12,8 @@ import { ModelPicker, type PickerModel } from "./ui/model-picker";
 import { AiStatus } from "./ui/ai-status";
 import { WebSearch, WebSearchAnswer, WebSearchCitation, type WebSource } from "./ui/web-search";
 import { toast } from "./ui/toast";
-import { BrandIcon } from "./ui/kit";
+import { BrandIcon, providerBrand } from "./ui/kit";
+import { Cpu } from "@phosphor-icons/react";
 import ShatterText from "./ui/shatter-text";
 import { useReducedMotion } from "motion/react";
 
@@ -49,7 +50,10 @@ const PLACEHOLDERS = ["Ask your server anything", "Why is the fan so loud?", "In
 const SEARCH_PLACEHOLDERS = ["Search the web", "Best Minecraft server settings for 4 GB RAM", "Is my kernel version affected by the latest CVE?"];
 const SUGGESTIONS = ["Why is my server slow right now?", "Install Docker and run Jellyfin", "Set up nightly backups of /srv/nas", "Check disk health and clean up old logs"];
 
-const iconFor = (_id: string) => <BrandIcon name="gemini" size={14} />;
+const iconFor = (hint: string) => {
+  const b = providerBrand(hint);
+  return b ? <BrandIcon name={b} size={14} /> : <Cpu size={14} weight="duotone" />;
+};
 
 function detailFor(step: Step) {
   const a = (step.args ?? {}) as Record<string, unknown>;
@@ -116,8 +120,8 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
   useEffect(() => {
     let saved = "";
     try { saved = localStorage.getItem("hs-model") ?? ""; } catch {}
-    api<{ default: string; models: { id: string; name: string; description?: string }[] }>("/api/ai/models").then((r) => {
-      setModels(r.models.map((m) => ({ id: m.id, name: m.name || m.id, description: m.description?.split(". ")[0], icon: iconFor(m.id) })));
+    api<{ default: string; models: { id: string; name: string; description?: string; provider?: string; kind?: string }[] }>("/api/ai/models").then((r) => {
+      setModels(r.models.map((m) => ({ id: m.id, name: m.name || m.id, provider: m.provider, description: m.description?.split(". ")[0], icon: iconFor(`${m.kind ?? ""} ${m.provider ?? ""} ${m.id} ${m.description ?? ""}`) })));
       setModel(r.models.some((m) => m.id === saved) ? saved : r.default);
     }).catch(() => {});
   }, []);

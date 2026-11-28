@@ -205,6 +205,17 @@ pub async fn list() -> Json<Value> {
             "options": a.opts.iter().map(|o| json!({ "key": o.key, "label": o.label, "default": o.default, "choices": o.choices })).collect::<Vec<_>>(),
         })
     }).collect();
+    let mut apps = apps;
+    for c in custom_load().await {
+        let project = format!("hs-{}", c.id);
+        let states: Vec<&str> = ps.lines().filter_map(|l| l.split_once('|')).filter(|(p, _)| *p == project).map(|(_, s)| s).collect();
+        apps.push(json!({
+            "id": c.id, "name": c.name, "category": c.category, "about": c.about, "port": c.port, "web": c.web,
+            "installed": root().join(&c.id).join("compose.yml").exists(),
+            "running": !states.is_empty() && states.iter().all(|s| *s == "running"),
+            "options": [], "custom": true,
+        }));
+    }
     Json(json!({ "apps": apps, "lan_ip": ip.split_whitespace().next(),
         "docker": !crate::extra::sh("which", &["docker"]).await.trim().is_empty() }))
 }
@@ -213,7 +224,10 @@ pub async fn list() -> Json<Value> {
 pub struct Install { #[serde(default)] options: HashMap<String, String> }
 
 pub async fn install(axum::extract::State(st): axum::extract::State<crate::AppState>, Path(id): Path<String>, Json(r): Json<Install>) -> Result<String, ApiErr> {
-    let app = CATALOG.iter().find(|a| a.id == id).ok_or((StatusCode::NOT_FOUND, "unknown app".into()))?;
+    let Some(app) = CATALOG.iter().find(|a| a.id == id) else {
+        let c = custom_load().await.into_iter().find(|c| c.id == id).ok_or((StatusCode::NOT_FOUND, "unknown app".into()))?;
+        return start_custom(&st, &c).await;
+    };
     let mut yml = app.compose.to_string();
     for o in app.opts {
         let v = r.options.get(o.key).map(|s| s.trim()).filter(|s| !s.is_empty()).unwrap_or(o.default);
@@ -238,7 +252,7 @@ pub async fn install(axum::extract::State(st): axum::extract::State<crate::AppSt
 }
 
 pub async fn action(Path((id, action)): Path<(String, String)>) -> Result<String, ApiErr> {
-    if !CATALOG.iter().any(|a| a.id == id) { return Err((StatusCode::NOT_FOUND, "unknown app".into())); }
+    if !CATALOG.iter().any(|a| a.id == id) && !custom_load().await.iter().any(|c| c.id == id) { return Err((StatusCode::NOT_FOUND, "unknown app".into())); }
     match action.as_str() {
         "start" => compose(&id, &["-f", "compose.yml", "up", "-d"]).await,
         "stop" => compose(&id, &["-f", "compose.yml", "stop"]).await,
@@ -262,4 +276,50 @@ pub struct Cmd { command: String }
 pub async fn mc_command(Json(c): Json<Cmd>) -> Result<String, ApiErr> {
     if c.command.len() > 200 || c.command.contains('\n') { return Err((StatusCode::BAD_REQUEST, "bad command".into())); }
     compose("minecraft", &["-f", "compose.yml", "exec", "-T", "mc", "rcon-cli", &c.command]).await
+}
+
+// ---------------- Custom apps the assistant (or owner) defines ----------------
+
+#[derive(serde::Serialize, Deserialize, Clone)]
+pub struct CustomApp { id: String, name: String, category: String, about: String, port: u16, web: bool, compose: String }
+
+fn custom_path() -> PathBuf { root().join("custom.json") }
+
+async fn custom_load() -> Vec<CustomApp> {
+    tokio::fs::read(custom_path()).await.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+async fn start_custom(st: &crate::AppState, c: &CustomApp) -> Result<String, ApiErr> {
+    let dir = root().join(&c.id);
+    tokio::fs::create_dir_all(dir.join("data")).await.map_err(ise)?;
+    tokio::fs::write(dir.join("compose.yml"), &c.compose).await.map_err(ise)?;
+    let out = compose(&c.id, &["-f", "compose.yml", "up", "-d", "--pull", "missing"]).await;
+    match &out {
+        Ok(_) => crate::notify::push(st, "success", format!("{} is running", c.name), format!("Port {}.", c.port)).await,
+        Err(e) => crate::notify::push(st, "error", format!("{} failed to start", c.name), e.1.chars().take(200).collect::<String>()).await,
+    }
+    out
+}
+
+/// Tool: register a compose-defined app on the Apps page and start it.
+pub async fn add_custom(st: &crate::AppState, a: &Value) -> Value {
+    let id = a["id"].as_str().unwrap_or("").to_lowercase();
+    if id.is_empty() || id.len() > 40 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') { return json!({ "error": "id must be a lowercase slug" }); }
+    if CATALOG.iter().any(|c| c.id == id) { return json!({ "error": "that id belongs to a built-in app; install it instead" }); }
+    let compose_yml = a["compose"].as_str().unwrap_or("").to_string();
+    if !compose_yml.contains("services:") { return json!({ "error": "compose must be a full compose.yml with services:" }); }
+    let c = CustomApp {
+        id: id.clone(), name: a["name"].as_str().unwrap_or(&id).to_string(),
+        category: a["category"].as_str().unwrap_or("Custom").to_string(), about: a["about"].as_str().unwrap_or("").to_string(),
+        port: a["port"].as_u64().unwrap_or(0) as u16, web: a["web"].as_bool().unwrap_or(true), compose: compose_yml,
+    };
+    let mut all = custom_load().await;
+    all.retain(|x| x.id != id);
+    all.push(c.clone());
+    if let Err(e) = tokio::fs::create_dir_all(root()).await { return json!({ "error": e.to_string() }); }
+    if let Err(e) = tokio::fs::write(custom_path(), serde_json::to_vec_pretty(&all).unwrap_or_default()).await { return json!({ "error": e.to_string() }); }
+    match start_custom(st, &c).await {
+        Ok(out) => json!({ "ok": true, "id": id, "output": out }),
+        Err(e) => json!({ "registered": true, "start_error": e.1 }),
+    }
 }

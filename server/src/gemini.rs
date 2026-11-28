@@ -17,7 +17,11 @@ use std::{convert::Infallible, time::Duration};
 
 pub const SYSTEM: &str = "You are the AI core of a personal Ubuntu home server \
 (an old laptop: i5 8th-gen U, 16 GB RAM, Wi-Fi, behind CGNAT with no port forwarding). \
-You can run commands, read/write files, search the web and keep the owner's to-do list. \
+You can run commands, read/write files, call HTTP APIs, search the web, keep the owner's to-do list, \
+remember things, schedule recurring tasks, install or define Docker apps, send notifications, and add \
+new AI model providers to this dashboard (Ollama, OpenRouter, OpenAI, Groq, LM Studio or any \
+OpenAI-compatible API) with add_ai_provider. When asked to integrate a model, do it end to end: install \
+or start what is needed, register it, then confirm the new model ids. \
 Be concise. Inspect before you change anything; prefer reversible steps; explain destructive \
 actions before taking them and ask the user first for anything that deletes data, exposes a \
 service publicly or changes credentials. Use web_search for anything current or that you are \
@@ -151,7 +155,8 @@ pub struct ChatReq {
 fn opts_from(state: &AppState, req: &ChatReq) -> Result<Opts, (StatusCode, String)> {
     let mut o = Opts::default_for(state);
     if let Some(m) = req.model.as_deref().filter(|m| !m.is_empty()) {
-        if !valid_model(m) { return Err((StatusCode::BAD_REQUEST, "bad model".into())); }
+        let other = m.contains('/') && m.len() < 200 && !m.contains(char::is_whitespace);
+        if !valid_model(m) && !other { return Err((StatusCode::BAD_REQUEST, "bad model".into())); }
         o.model = m.to_string();
     }
     o.thinking = match req.effort.as_deref() { Some("quick") => Some("low"), Some("think") => Some("medium"), Some("deep") => Some("high"), _ => None };
@@ -161,12 +166,26 @@ fn opts_from(state: &AppState, req: &ChatReq) -> Result<Opts, (StatusCode, Strin
 /// Streams `{type:"step", step}` events, then `{type:"done", reply, history}` or `{type:"error", message}`.
 pub async fn stream(State(s): State<AppState>, Json(req): Json<ChatReq>) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, (StatusCode, String)> {
     let opts = opts_from(&s, &req)?;
+    let provider = crate::providers::find(&opts.model).await;
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
     tokio::spawn(async move {
-        let mut contents = req.history;
-        contents.push(json!({ "role": "user", "parts": [{ "text": req.message }] }));
+        let system = crate::memory::system_with(SYSTEM).await;
         let t2 = tx.clone();
-        let out = run_loop(&s, &mut contents, true, SYSTEM, 12, &opts, move |st| { let _ = t2.send(json!({ "type": "step", "step": st })); }).await;
+        let emit = move |st: Step| { let _ = t2.send(json!({ "type": "step", "step": st })); };
+        // History is kept in each backend's own format; switching between Gemini and another
+        // provider mid-chat starts that backend's history fresh.
+        let gemini_fmt = req.history.first().map(|h| h.get("parts").is_some()).unwrap_or(true);
+        let (out, contents) = if let Some((p, model)) = provider {
+            let mut msgs = if gemini_fmt { vec![] } else { req.history };
+            msgs.push(json!({ "role": "user", "content": req.message }));
+            let r = crate::providers::run_loop(&s, &p, &model, &mut msgs, true, &system, 16, emit).await;
+            (r, msgs)
+        } else {
+            let mut contents = if gemini_fmt { req.history } else { vec![] };
+            contents.push(json!({ "role": "user", "parts": [{ "text": req.message }] }));
+            let r = run_loop(&s, &mut contents, true, &system, 16, &opts, emit).await;
+            (r, contents)
+        };
         let _ = match out {
             Ok(reply) => tx.send(json!({ "type": "done", "reply": reply, "history": contents })),
             Err(e) => tx.send(json!({ "type": "error", "message": e.to_string() })),
@@ -199,6 +218,12 @@ pub async fn models(State(s): State<AppState>) -> Json<Value> {
     out.sort_by(|a, b| b["id"].as_str().cmp(&a["id"].as_str()));
     out.retain(|m| m["id"] != def.as_str());
     out.insert(0, json!({ "id": def, "name": def, "description": "Default model from server/.env" }));
+    for o in out.iter_mut() { o["provider"] = json!("Google Gemini"); o["kind"] = json!("gemini"); }
+    for p in crate::providers::load().await {
+        for m in &p.models {
+            out.push(json!({ "id": format!("{}/{}", p.id, m), "name": m, "provider": p.name, "kind": p.id, "description": p.base_url }));
+        }
+    }
     Json(json!({ "default": def, "models": out }))
 }
 

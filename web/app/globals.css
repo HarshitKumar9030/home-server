@@ -646,3 +646,7 @@ a.btn { text-decoration: none; }
 .hero-shatter { height: 64px !important; min-height: 64px !important; margin-bottom: 2px; color: var(--ss-text-strong); font-family: var(--ss-font); letter-spacing: -0.02em; }
 /* Screen-reader-only text lives off to the side; never let it make the page scroll sideways. */
 html, body { overflow-x: clip; }
+.ico-tile { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--t); background: color-mix(in srgb, var(--t) 14%, transparent); flex: none; }
+.ico-tile.sm { width: 24px; height: 24px; border-radius: 7px; }
+.card-title .ico-tile { margin-right: 2px; }
+.prov-form { display: grid; gap: 10px; padding: 12px; margin-bottom: 12px; border-radius: 12px; background: var(--ss-ink-1); }

@@ -5,6 +5,8 @@ Powered by Folioo. Made by [Harshit](https://harshit.page).
 
 - **Overview**: live CPU, per-core load, memory, disks, network, temperature, battery
 - **Assistant**: streams live from Gemini with a status line (Thinking, Researching, Running, Writing), a model picker that lists the models your key can use, and hold-to-think-harder sending (Quick, Think, Think deeply). It can run commands, read and write files, search the web and add to your to-do list
+- **More AI models**: besides Gemini, add any OpenAI-compatible provider (Ollama, LM Studio, OpenRouter, OpenAI, Groq, Anthropic, ...) on the System page, or ask the assistant to install and register one. Their models appear in the model picker and get the same tools
+- **A capable agent**: beyond commands and files it can call HTTP APIs, add AI providers, remember facts across chats, create persistent scheduled tasks (systemd timers), add any Docker Compose app to the Apps page, and send you notifications
 - **Web search agent**: Gemini grounded with Google Search, with source cards and inline citations; the assistant and background agents can call it too
 - **Notifications**: a bell for agents finishing, apps installed, a nearly full disk, heat, memory, running on battery and failed services, each also shown as a toast
 - **To-do list** on the overview, shared with the assistant

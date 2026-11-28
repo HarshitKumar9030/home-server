@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, BatteryMedium, Cpu, HardDrive, MemoryStick, Package, RotateCcw, Thermometer, Timer, Wifi } from "lucide-react";
+import { ArrowDown, ArrowUp, BatteryHigh as BatteryMedium, Cpu, HardDrives as HardDrive, Memory as MemoryStick, Package, ArrowClockwise as RotateCcw, Thermometer, Timer, WifiHigh as Wifi, IconContext, Lightning } from "@phosphor-icons/react";
 import { api, fmtBytes, fmtUptime } from "./api";
 import { CardSkeleton, Bone, Chip, Tabs, BrandIcon, Tooltip } from "./ui/kit";
 import Chart, { Ring } from "./Chart";
@@ -76,6 +76,7 @@ export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: str
   const headline = chart.series.map((x) => chart.fmt(x.values[i] ?? 0)).join("  ·  ");
 
   return (
+    <IconContext.Provider value={{ weight: "duotone" }}>
     <Stagger className="stack">
       <Item variants={item}>
       {/* Hero: a flat pink-tide shader stage, the host on a solid plate */}
@@ -89,24 +90,24 @@ export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: str
         </div>
         <div className="hero-foot">
           <Chip tone="ok" icon={<span className="dot" data-tone="ok" />}>Online</Chip>
-          <Tooltip label="Time since the last boot"><Chip icon={<Timer size={12} />}>Up {fmtUptime(s.uptime)}</Chip></Tooltip>
-          <Tooltip label={`Kernel ${s.kernel}`}><Chip icon={<Cpu size={12} />}>{s.cpu_cores.length} threads</Chip></Tooltip>
-          {s.battery && <Tooltip label={s.battery.status === "Discharging" ? "On battery: plug the charger in" : "Charger connected"}><Chip tone={s.battery.status === "Discharging" ? "warn" : undefined} icon={<BatteryMedium size={12} />}>{s.battery.capacity}% {s.battery.status.toLowerCase()}</Chip></Tooltip>}
-          {updates && updates.count > 0 && <button className="chip chip-button" data-tone="accent" onClick={() => go("system")}><span className="chip-icon"><Package size={12} /></span>{updates.count} updates</button>}
-          {updates?.reboot_required && <Chip tone="warn" icon={<RotateCcw size={12} />}>Reboot required</Chip>}
+          <Tooltip label="Time since the last boot"><Chip icon={<Timer size={12} weight="bold" />}>Up {fmtUptime(s.uptime)}</Chip></Tooltip>
+          <Tooltip label={`Kernel ${s.kernel}`}><Chip icon={<Cpu size={12} weight="bold" />}>{s.cpu_cores.length} threads</Chip></Tooltip>
+          {s.battery && <Tooltip label={s.battery.status === "Discharging" ? "On battery: plug the charger in" : "Charger connected"}><Chip tone={s.battery.status === "Discharging" ? "warn" : undefined} icon={<BatteryMedium size={12} weight="bold" />}>{s.battery.capacity}% {s.battery.status.toLowerCase()}</Chip></Tooltip>}
+          {updates && updates.count > 0 && <button className="chip chip-button" data-tone="accent" onClick={() => go("system")}><span className="chip-icon"><Package size={12} weight="bold" /></span>{updates.count} updates</button>}
+          {updates?.reboot_required && <Chip tone="warn" icon={<RotateCcw size={12} weight="bold" />}>Reboot required</Chip>}
           <button className="btn primary end" onClick={onAsk}><BrandIcon name="gemini" size={14} mono /> Ask AI</button>
         </div>
       </div>
       </Item>
 
       <Item variants={item} className="grid g4">
-        <Tile icon={<Cpu size={14} />} title="CPU" value={s.cpu_usage.toFixed(0)} unit="%" ring={s.cpu_usage}
+        <Tile tone="#3b82f6" icon={<Cpu size={18} />} title="CPU" value={s.cpu_usage.toFixed(0)} unit="%" ring={s.cpu_usage}
           sub={`Load ${s.load[0].toFixed(2)} · ${s.cpu_cores.length} threads`} onClick={() => setMetric("cpu")} on={metric === "cpu"} />
-        <Tile icon={<MemoryStick size={14} />} title="Memory" value={fmtBytes(s.mem_used).split(" ")[0]} unit={`${fmtBytes(s.mem_used).split(" ")[1]} of ${fmtBytes(s.mem_total)}`} ring={memP}
+        <Tile tone="#8b5cf6" icon={<MemoryStick size={18} />} title="Memory" value={fmtBytes(s.mem_used).split(" ")[0]} unit={`${fmtBytes(s.mem_used).split(" ")[1]} of ${fmtBytes(s.mem_total)}`} ring={memP}
           sub={`Swap ${fmtBytes(s.swap_used)}`} onClick={() => setMetric("mem")} on={metric === "mem"} />
-        <Tile icon={<HardDrive size={14} />} title="System disk" value={diskP.toFixed(0)} unit="% used" ring={diskP}
+        <Tile tone="#f59e0b" icon={<HardDrive size={18} />} title="System disk" value={diskP.toFixed(0)} unit="% used" ring={diskP}
           sub={root ? `${fmtBytes(root.free)} free` : ""} onClick={() => setMetric("disk")} on={metric === "disk"} />
-        <Tile icon={<Wifi size={14} />} title="Network" value={last ? fmtBytes(last.rx + last.tx).split(" ")[0] : "0"} unit={`${last ? fmtBytes(last.rx + last.tx).split(" ")[1] : "B"}/s`}
+        <Tile tone="#14b8a6" icon={<Wifi size={18} />} title="Network" value={last ? fmtBytes(last.rx + last.tx).split(" ")[0] : "0"} unit={`${last ? fmtBytes(last.rx + last.tx).split(" ")[1] : "B"}/s`}
           ring={last ? (Math.max(last.rx, last.tx) / 12_500_000) * 100 : 0}
           sub={last ? `↓ ${fmtBytes(last.rx)}/s  ↑ ${fmtBytes(last.tx)}/s` : "Measuring…"} onClick={() => setMetric("net")} on={metric === "net"} />
       </Item>
@@ -119,9 +120,9 @@ export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: str
           </div>
           <div className="end" style={{ alignSelf: "flex-start", flexWrap: "wrap", justifyContent: "flex-end" }}>
             <Tabs size="sm" value={metric} onChange={setMetric} items={[
-              { id: "cpu", label: "CPU", icon: <Cpu size={12} /> }, { id: "mem", label: "Memory", icon: <MemoryStick size={12} /> },
-              { id: "net", label: "Network", icon: <Wifi size={12} /> }, { id: "disk", label: "Disk I/O", icon: <HardDrive size={12} /> },
-              { id: "temp", label: "Temp", icon: <Thermometer size={12} /> },
+              { id: "cpu", label: "CPU", icon: <Cpu size={12} weight="bold" /> }, { id: "mem", label: "Memory", icon: <MemoryStick size={12} weight="bold" /> },
+              { id: "net", label: "Network", icon: <Wifi size={12} weight="bold" /> }, { id: "disk", label: "Disk I/O", icon: <HardDrive size={12} weight="bold" /> },
+              { id: "temp", label: "Temp", icon: <Thermometer size={12} weight="bold" /> },
             ]} />
             <Tabs size="sm" value={range} onChange={setRange} items={RANGES.map((r) => ({ id: r, label: r }))} />
           </div>
@@ -136,18 +137,18 @@ export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: str
 
       <Item variants={item} className="grid g-main">
         <div className="card">
-          <div className="card-head"><div className="card-title"><Cpu size={14} /> Per-thread load</div><div className="end faint" style={{ fontSize: 12 }}>{s.cpu_brand.replace(/\(R\)|\(TM\)|CPU|@.*$/g, "").trim()}</div></div>
+          <div className="card-head"><div className="card-title"><span className="ico-tile sm" style={{ ["--t" as string]: "#3b82f6" }}><Cpu size={14} /></span> Per-thread load</div><div className="end faint" style={{ fontSize: 12 }}>{s.cpu_brand.replace(/\(R\)|\(TM\)|CPU|@.*$/g, "").trim()}</div></div>
           <div className="cores" style={{ gridTemplateColumns: `repeat(${s.cpu_cores.length}, minmax(0, 1fr))` }}>
             {s.cpu_cores.map((c, k) => <div key={k} title={`Thread ${k}: ${c.toFixed(0)}%`}><i style={{ height: `${c}%` }} /></div>)}
           </div>
           <div className="row-gap" style={{ marginTop: 14, gap: 18 }}>
             <span className="faint">Load average</span>
             {["1m", "5m", "15m"].map((l, k) => <span key={l}><span className="strong">{s.load[k].toFixed(2)}</span> <span className="faint">{l}</span></span>)}
-            {hot > 0 && <span style={{ marginLeft: "auto" }} className="row-gap"><Thermometer size={14} color="var(--ss-icon)" /><span className="strong" style={{ color: hot > 85 ? "var(--ss-danger-text)" : undefined }}>{hot.toFixed(0)}°C</span></span>}
+            {hot > 0 && <span style={{ marginLeft: "auto" }} className="row-gap"><Thermometer size={15} color="var(--ss-warning)" /><span className="strong" style={{ color: hot > 85 ? "var(--ss-danger-text)" : undefined }}>{hot.toFixed(0)}°C</span></span>}
           </div>
         </div>
         <div className="card">
-          <div className="card-head"><div className="card-title"><HardDrive size={14} /> Volumes</div><button className="btn ghost end" style={{ height: 26 }} onClick={() => go("storage")}>Open storage</button></div>
+          <div className="card-head"><div className="card-title"><span className="ico-tile sm" style={{ ["--t" as string]: "#f59e0b" }}><HardDrive size={14} /></span> Volumes</div><button className="btn ghost end" style={{ height: 26 }} onClick={() => go("storage")}>Open storage</button></div>
           {s.disks.slice(0, 5).map((d) => {
             const p = ((d.total - d.free) / d.total) * 100;
             return (
@@ -160,26 +161,28 @@ export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: str
               </div>
             );
           })}
-          <div className="row-gap faint" style={{ fontSize: 12 }}><ArrowDown size={12} /> {fmtBytes(s.net_rx)} received <ArrowUp size={12} style={{ marginLeft: 8 }} /> {fmtBytes(s.net_tx)} sent since boot</div>
+          <div className="row-gap faint" style={{ fontSize: 12 }}><ArrowDown size={12} weight="bold" /> {fmtBytes(s.net_rx)} received <ArrowUp size={12} style={{ marginLeft: 8 }} /> {fmtBytes(s.net_tx)} sent since boot</div>
         </div>
       </Item>
       <Item variants={item}><Todos /></Item>
     </Stagger>
+    </IconContext.Provider>
   );
 }
 
-function Tile({ icon, title, value, unit, sub, ring, onClick, on }: {
+function Tile({ icon, tone, title, value, unit, sub, ring, onClick, on }: {
+  tone: string;
   icon: React.ReactNode; title: string; value: string; unit: string; sub: string; ring: number; onClick: () => void; on: boolean;
 }) {
   return (
     <button className="card" onClick={onClick} style={{ textAlign: "left", border: 0, cursor: "pointer", display: "flex", gap: 12, alignItems: "center", color: "inherit",
       boxShadow: on ? "0 0 0 1px var(--ss-ink-5), var(--ss-shadow-card)" : undefined }}>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="card-title">{icon} {title}</div>
+        <div className="card-title"><span className="ico-tile" style={{ ["--t" as string]: tone }}>{icon}</span>{title}</div>
         <div className="big" style={{ marginTop: 8 }}>{isNaN(Number(value)) ? value : <Num value={Number(value)} decimals={value.includes(".") ? 1 : 0} />}<small>{unit}</small></div>
         <div className="sub" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</div>
       </div>
-      <Ring value={ring} size={48} />
+      <Ring value={ring} size={48} tone={ring > 90 ? "var(--ss-danger)" : ring > 75 ? "var(--ss-warning)" : tone} />
     </button>
   );
 }

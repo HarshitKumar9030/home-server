@@ -37,6 +37,51 @@ pub fn declarations(allow_spawn: bool) -> Value {
             "parameters": { "type": "object", "properties": { "label": { "type": "string" } }, "required": ["label"] }
         }),
         json!({
+            "name": "add_ai_provider",
+            "description": "Register an OpenAI-compatible AI provider so its models appear in the dashboard's model picker and can be chatted with. Examples: Ollama http://127.0.0.1:11434/v1 (no key), OpenRouter https://openrouter.ai/api/v1, OpenAI https://api.openai.com/v1, Groq https://api.groq.com/openai/v1, LM Studio http://127.0.0.1:1234/v1. Leave models empty to auto-discover from /models.",
+            "parameters": { "type": "object", "properties": {
+                "name": { "type": "string" }, "base_url": { "type": "string" },
+                "api_key": { "type": "string", "description": "Optional; empty for local servers" },
+                "models": { "type": "array", "items": { "type": "string" } }
+            }, "required": ["name", "base_url"] }
+        }),
+        json!({ "name": "list_ai_providers", "description": "List registered AI providers and their models (keys hidden).", "parameters": { "type": "object", "properties": {} } }),
+        json!({ "name": "remove_ai_provider", "description": "Remove a registered AI provider by id.", "parameters": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] } }),
+        json!({
+            "name": "http_request",
+            "description": "Make an HTTP request from the server (APIs, webhooks, local services). Returns status and up to 20 KB of the body.",
+            "parameters": { "type": "object", "properties": {
+                "method": { "type": "string", "description": "GET, POST, PUT, PATCH or DELETE" }, "url": { "type": "string" },
+                "headers": { "type": "object" }, "body": { "type": "string" }
+            }, "required": ["url"] }
+        }),
+        json!({
+            "name": "notify",
+            "description": "Send the owner a dashboard notification (bell and toast).",
+            "parameters": { "type": "object", "properties": {
+                "title": { "type": "string" }, "body": { "type": "string" }, "kind": { "type": "string", "description": "success, info, warning or error" }
+            }, "required": ["title"] }
+        }),
+        json!({ "name": "remember", "description": "Save a long-term fact or preference about the owner or this server; it is included in every future conversation.", "parameters": { "type": "object", "properties": { "fact": { "type": "string" } }, "required": ["fact"] } }),
+        json!({ "name": "forget", "description": "Remove remembered facts containing this text.", "parameters": { "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"] } }),
+        json!({
+            "name": "schedule_task",
+            "description": "Create or replace a recurring task as a persistent systemd user timer that survives reboots. on_calendar uses systemd syntax: daily, hourly, weekly, \"*-*-* 03:00:00\", \"Mon *-*-* 09:00\".",
+            "parameters": { "type": "object", "properties": {
+                "name": { "type": "string" }, "command": { "type": "string", "description": "bash command to run" }, "on_calendar": { "type": "string" }
+            }, "required": ["name", "command", "on_calendar"] }
+        }),
+        json!({ "name": "list_scheduled_tasks", "description": "List scheduled tasks with their next and last run.", "parameters": { "type": "object", "properties": {} } }),
+        json!({ "name": "remove_scheduled_task", "description": "Stop and delete a scheduled task by name.", "parameters": { "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] } }),
+        json!({
+            "name": "add_custom_app",
+            "description": "Add any self-hosted app to the dashboard's Apps page from a Docker Compose file and start it. Use for apps not in the built-in catalog (e.g. Ollama, Open WebUI, Paperless, Navidrome). Keep data in ./data volumes.",
+            "parameters": { "type": "object", "properties": {
+                "id": { "type": "string", "description": "lowercase slug" }, "name": { "type": "string" }, "category": { "type": "string" },
+                "about": { "type": "string" }, "port": { "type": "integer" }, "web": { "type": "boolean" }, "compose": { "type": "string", "description": "full compose.yml" }
+            }, "required": ["id", "name", "port", "compose"] }
+        }),
+        json!({
             "name": "system_stats",
             "description": "Current CPU, memory, disk, network, temperature and battery stats.",
             "parameters": { "type": "object", "properties": {} }
@@ -106,6 +151,29 @@ pub fn call<'a>(state: &'a AppState, name: &'a str, args: &'a Value) -> futures:
             Ok(_) => json!({ "ok": true }),
             Err(e) => json!({ "error": e.1 }),
         },
+        "add_ai_provider" => {
+            let models: Vec<String> = args["models"].as_array().map(|a| a.iter().filter_map(|m| m.as_str().map(String::from)).collect()).unwrap_or_default();
+            match crate::providers::upsert(args["name"].as_str().unwrap_or(""), args["base_url"].as_str().unwrap_or(""), args["api_key"].as_str().unwrap_or(""), models).await {
+                Ok(v) => { crate::notify::push(state, "success", format!("Added AI provider {}", args["name"].as_str().unwrap_or("")), "Its models are now in the model picker.").await; v }
+                Err(e) => json!({ "error": e.to_string() }),
+            }
+        }
+        "list_ai_providers" => json!(crate::providers::public().await),
+        "remove_ai_provider" => match crate::providers::remove_id(args["id"].as_str().unwrap_or("")).await {
+            Ok(r) => json!({ "removed": r }), Err(e) => json!({ "error": e.to_string() }),
+        },
+        "http_request" => http_request(args).await,
+        "notify" => {
+            let kind = match args["kind"].as_str() { Some(k @ ("success" | "warning" | "error")) => k, _ => "info" };
+            crate::notify::push(state, kind, args["title"].as_str().unwrap_or("Assistant"), args["body"].as_str().unwrap_or("")).await;
+            json!({ "ok": true })
+        }
+        "remember" => crate::memory::remember(args["fact"].as_str().unwrap_or("")).await,
+        "forget" => crate::memory::forget(args["text"].as_str().unwrap_or("")).await,
+        "schedule_task" => crate::schedules::create(args["name"].as_str().unwrap_or(""), args["command"].as_str().unwrap_or(""), args["on_calendar"].as_str().unwrap_or("")).await,
+        "list_scheduled_tasks" => crate::schedules::list_value().await,
+        "remove_scheduled_task" => crate::schedules::remove(args["name"].as_str().unwrap_or("")).await,
+        "add_custom_app" => crate::apps::add_custom(state, args).await,
         "system_stats" => serde_json::to_value(crate::stats::collect(state).await).unwrap_or_default(),
         "spawn_agent" => {
             let id = crate::agents::start(
@@ -119,4 +187,25 @@ pub fn call<'a>(state: &'a AppState, name: &'a str, args: &'a Value) -> futures:
         other => json!({ "error": format!("unknown tool {other}") }),
     }
     })
+}
+
+async fn http_request(args: &Value) -> Value {
+    let url = args["url"].as_str().unwrap_or_default();
+    if !(url.starts_with("http://") || url.starts_with("https://")) { return json!({ "error": "url must be http(s)" }); }
+    let method = reqwest::Method::from_bytes(args["method"].as_str().unwrap_or("GET").to_uppercase().as_bytes()).unwrap_or(reqwest::Method::GET);
+    let client = match reqwest::Client::builder().timeout(Duration::from_secs(30)).build() { Ok(c) => c, Err(e) => return json!({ "error": e.to_string() }) };
+    let mut req = client.request(method, url);
+    if let Some(h) = args["headers"].as_object() {
+        for (k, v) in h { if let Some(v) = v.as_str() { req = req.header(k.as_str(), v); } }
+    }
+    if let Some(b) = args["body"].as_str() { req = req.body(b.to_string()); }
+    match req.send().await {
+        Ok(r) => {
+            let status = r.status().as_u16();
+            let ct = r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+            let body = r.text().await.unwrap_or_default();
+            json!({ "status": status, "content_type": ct, "body": truncate(body, 20_000) })
+        }
+        Err(e) => json!({ "error": e.to_string() }),
+    }
 }

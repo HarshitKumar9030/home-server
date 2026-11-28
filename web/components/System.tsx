@@ -4,6 +4,7 @@ import { Bot, KeyRound, MonitorSmartphone, Package, Power, RotateCcw, Timer, X }
 import { api } from "./api";
 import { dialog } from "./ui/kit";
 import { toast } from "./ui/toast";
+import { AiProviders, Schedules } from "./AiProviders";
 import { PasswordInput } from "./ui/password-input";
 import { DurationPicker, type DurationValue } from "./ui/duration-picker";
 
@@ -65,7 +66,7 @@ export default function System() {
   const left = sched?.at ? Math.max(0, Math.round((sched.at - now) / 1000)) : 0;
 
   return (
-    <div className="stack" style={{ maxWidth: 900 }}>
+    <div className="stack" style={{ maxWidth: 980 }}>
       <div className="card">
         <div className="card-head"><div className="card-title"><Package size={14} /> Software updates</div>
           {u?.reboot_required && <span className="badge end" data-tone="warn">Reboot required</span>}</div>
@@ -75,6 +76,9 @@ export default function System() {
           <button className="btn primary" onClick={spawnUpgrade} disabled={!u?.count}><Bot size={14} /> Upgrade with an agent</button>
         </div>
       </div>
+
+      <AiProviders />
+      <Schedules />
 
       <div className="grid g2">
         <div className="card">

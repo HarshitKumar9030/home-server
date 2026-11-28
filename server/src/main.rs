@@ -7,6 +7,9 @@ mod files;
 mod history;
 mod gemini;
 mod notify;
+mod memory;
+mod providers;
+mod schedules;
 mod todos;
 mod stats;
 mod terminal;
@@ -110,6 +113,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/browsers/:id/tabs", get(browsers::tabs).post(browsers::new_tab))
         .route("/api/browsers/:id/tabs/:tab", axum::routing::delete(browsers::close_tab))
         .route("/ws/browser/:id/:tab", get(browsers::ws))
+        .route("/api/ai/providers", get(providers::list).post(providers::add))
+        .route("/api/ai/providers/:id", axum::routing::delete(providers::remove))
+        .route("/api/schedules", get(schedules::list))
+        .route("/api/schedules/:id", axum::routing::delete(schedules::delete))
         .route("/api/ai/stream", post(gemini::stream))
         .route("/api/ai/models", get(gemini::models))
         .route("/api/ai/search", post(gemini::search))

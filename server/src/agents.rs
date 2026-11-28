@@ -57,7 +57,8 @@ pub async fn start(state: AppState, name: String, goal: String) -> Uuid {
             }
         });
         let opts = gemini::Opts::default_for(&st);
-        let out = gemini::run_loop(&st, &mut contents, false, AGENT_SYSTEM, 40, &opts, |s| {
+        let system = crate::memory::system_with(AGENT_SYSTEM).await;
+        let out = gemini::run_loop(&st, &mut contents, false, &system, 40, &opts, |s| {
             if s.kind != "status" { let _ = tx.send(s); }
         })
         .await;

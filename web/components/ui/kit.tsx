@@ -11,7 +11,7 @@ import { Check, ChevronDown } from "lucide-react";
 import {
   siAdguard, siBitwarden, siCloudflare, siDocker, siGooglegemini, siHomeassistant, siImmich,
   siJellyfin, siNextcloud, siQbittorrent, siSyncthing, siTailscale, siUbuntu, siUptimekuma, siVscodium, siXfce,
-  siGooglechrome,
+  siGooglechrome, siOllama, siOpenai, siAnthropic, siMistralai, siHuggingface,
 } from "simple-icons";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +23,7 @@ const BRANDS: Record<string, SimpleIcon> = {
   vaultwarden: siBitwarden, "uptime-kuma": siUptimekuma, adguard: siAdguard, "home-assistant": siHomeassistant,
   "code-server": siVscodium, qbittorrent: siQbittorrent, syncthing: siSyncthing, docker: siDocker,
   tailscale: siTailscale, cloudflare: siCloudflare, ubuntu: siUbuntu, xfce: siXfce, chrome: siGooglechrome,
+  ollama: siOllama, openai: siOpenai, anthropic: siAnthropic, mistral: siMistralai, huggingface: siHuggingface,
 };
 
 /** Minecraft has no entry in Simple Icons, so this is a hand-drawn pixel grass block. */
@@ -443,4 +444,14 @@ export function ShaderCanvas({ className }: { className?: string }) {
   }, [reduced]);
 
   return <canvas ref={ref} className={cn("shader", className)} data-ready={ready || undefined} aria-hidden />;
+}
+
+/** Best brand mark for an AI provider, matched by its id, name or URL. */
+export function providerBrand(hint: string): string | null {
+  const h = hint.toLowerCase();
+  if (h.includes("gemini") || h.includes("google")) return "gemini";
+  for (const [key, brand] of [["ollama", "ollama"], ["openai", "openai"], ["anthropic", "anthropic"], ["claude", "anthropic"], ["mistral", "mistral"], ["huggingface", "huggingface"], ["hf.co", "huggingface"]] as const) {
+    if (h.includes(key)) return brand;
+  }
+  return null;
 }
