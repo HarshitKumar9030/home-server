@@ -4,6 +4,7 @@ import { api } from "./api";
 import { motion, ARRIVE } from "./motion";
 import { ServerIllo } from "./Illustrations";
 import { PasswordInput } from "./ui/password-input";
+import { ShaderCanvas } from "./ui/kit";
 
 export default function Login({ onDone }: { onDone: () => void }) {
   const [pw, setPw] = useState("");
@@ -20,6 +21,7 @@ export default function Login({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="login">
+      <ShaderCanvas />
       <motion.form className="login-card" onSubmit={submit} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: ARRIVE }}>
         <ServerIllo />
         <div className="wordmark" style={{ padding: 0 }}>Home Server</div>

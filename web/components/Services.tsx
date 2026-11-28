@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { RotateCw, Play, Square } from "lucide-react";
+import { RotateCw, Play, Square, CircleCheck, CircleX, Layers, Search } from "lucide-react";
+import { Tabs, RowsSkeleton, Tooltip, Chip } from "./ui/kit";
 import { api } from "./api";
 import { toast } from "./ui/toast";
 
@@ -24,12 +25,21 @@ export default function Services() {
     load();
   };
 
-  const shown = units.filter((u) => u.unit.includes(q) || u.description?.toLowerCase().includes(q.toLowerCase()));
+  const [tab, setTab] = useState<"all" | "active" | "failed">("all");
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { if (units.length) setLoaded(true); }, [units]);
+  const shown = units.filter((u) => (tab === "all" || (tab === "active" ? u.active === "active" : u.active === "failed")) && (u.unit.includes(q) || u.description?.toLowerCase().includes(q.toLowerCase())));
+  if (!loaded && !msg) return <RowsSkeleton rows={8} cols={3} />;
 
   return (
     <div className="card card-flush">
       <div style={{ display: "flex", gap: 10, padding: 14, alignItems: "center" }}>
-        <input className="input" placeholder="Filter services" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 320 }} />
+        <Tabs size="sm" value={tab} onChange={setTab} items={[
+          { id: "all", label: "All", icon: <Layers size={12} />, count: units.length },
+          { id: "active", label: "Running", icon: <CircleCheck size={12} />, count: units.filter((u) => u.active === "active").length },
+          { id: "failed", label: "Failed", icon: <CircleX size={12} />, count: units.filter((u) => u.active === "failed").length },
+        ]} />
+        <div className="row-gap" style={{ position: "relative", flex: 1, maxWidth: 320 }}><Search size={14} style={{ position: "absolute", left: 11, color: "var(--ss-icon)" }} /><input className="input" placeholder="Filter services" value={q} onChange={(e) => setQ(e.target.value)} style={{ paddingLeft: 32 }} /></div>
         <span className="faint" style={{ fontSize: 13 }}>{msg}</span>
       </div>
       <table>

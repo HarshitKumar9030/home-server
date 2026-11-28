@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Layers, CircleX, TriangleAlert, Info, Pause } from "lucide-react";
+import { Select, Tabs, Tooltip } from "./ui/kit";
 import { api } from "./api";
 
 type L = { t: number | null; unit: string | null; prio: number | null; msg: string };
@@ -24,12 +25,15 @@ export default function Logs() {
     <div className="card card-flush">
       <div className="card-head" style={{ padding: 12, margin: 0, borderBottom: "1px solid var(--ss-line)", flexWrap: "wrap" }}>
         <input className="input" style={{ width: 200 }} placeholder="Unit, e.g. ssh.service" value={unit} onChange={(e) => setUnit(e.target.value)} />
-        <select className="input" style={{ width: 150 }} value={prio} onChange={(e) => setPrio(e.target.value)}>
-          <option value="">All levels</option><option value="3">Errors</option><option value="4">Warnings</option><option value="6">Info</option>
-        </select>
+        <Select width={160} className="logs-level" value={prio} onChange={setPrio} options={[
+          { value: "", label: "All levels", icon: <Layers size={14} /> },
+          { value: "3", label: "Errors", hint: "and worse", icon: <CircleX size={14} color="var(--ss-danger)" /> },
+          { value: "4", label: "Warnings", hint: "and worse", icon: <TriangleAlert size={14} color="var(--ss-warning)" /> },
+          { value: "6", label: "Info", hint: "and worse", icon: <Info size={14} color="var(--ss-accent)" /> },
+        ]} />
         <input className="input" style={{ width: 220 }} placeholder="Search messages" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="end">
-          <div className="seg"><button data-on={live || undefined} onClick={() => setLive(true)}>Live</button><button data-on={!live || undefined} onClick={() => setLive(false)}>Paused</button></div>
+          <Tabs size="sm" value={live ? "live" : "paused"} onChange={(v) => setLive(v === "live")} items={[{ id: "live", label: "Live", icon: <span className="dot" data-tone={live ? "run" : undefined} /> }, { id: "paused", label: "Paused", icon: <Pause size={12} /> }]} />
           <button className="btn icon" title="Refresh" onClick={load}><RefreshCw size={14} /></button>
         </div>
       </div>

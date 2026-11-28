@@ -10,6 +10,7 @@ import { api, AuthError } from "@/components/api";
 import { MotionRoot, Page, Sheet, motion } from "@/components/motion";
 import { Toaster } from "@/components/ui/toast";
 import Notifications from "@/components/Notifications";
+import { DialogHost } from "@/components/ui/kit";
 import Login from "@/components/Login";
 import Overview from "@/components/Overview";
 import Assistant from "@/components/Assistant";
@@ -185,6 +186,7 @@ export default function Home() {
         </main>
       </div>
       <Toaster position="bottom-right" />
+      <DialogHost />
     </MotionRoot>
   );
 }

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Bot, KeyRound, MonitorSmartphone, Package, Power, RotateCcw, Timer, X } from "lucide-react";
 import { api } from "./api";
+import { dialog } from "./ui/kit";
 import { toast } from "./ui/toast";
 import { PasswordInput } from "./ui/password-input";
 import { DurationPicker, type DurationValue } from "./ui/duration-picker";
@@ -25,7 +26,10 @@ export default function System() {
   }, []);
 
   const power = async (a: "reboot" | "shutdown") => {
-    if (!confirm(a === "reboot" ? "Reboot the server now? The dashboard will be back in about a minute." : "Shut the server down? You'll need physical access to turn it back on.")) return;
+    const ok = await dialog.confirm(a === "reboot"
+      ? { title: "Reboot the server?", body: "Everything stops for about a minute, then the dashboard comes back on its own. Browsers and apps restart too.", confirm: "Reboot", icon: <RotateCcw size={18} /> }
+      : { title: "Shut the server down?", body: "You'll need to press the laptop's power button to turn it back on. Nothing can wake it remotely.", confirm: "Shut down", danger: true, icon: <Power size={18} /> });
+    if (!ok) return;
     toast.promise(api(`/api/power/${a}`, { method: "POST" }), {
       loading: a === "reboot" ? "Rebooting…" : "Shutting down…",
       success: a === "reboot" ? "Rebooting. Back in about a minute." : "Shutting down. Goodbye for now.",

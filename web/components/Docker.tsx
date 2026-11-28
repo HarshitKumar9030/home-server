@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Boxes, Play, RotateCw, ScrollText, Square, X } from "lucide-react";
 import { api } from "./api";
+import { RowsSkeleton, BrandIcon } from "./ui/kit";
 import { toast } from "./ui/toast";
 import { Modal, motion, AnimatePresence } from "./motion";
 import { ContainersIllo, Empty } from "./Illustrations";
@@ -22,7 +23,7 @@ export default function Docker() {
     setBusy(""); load();
   };
 
-  if (!data) return <div className="faint">Loading containers…</div>;
+  if (!data) return <RowsSkeleton rows={5} cols={5} />;
   if (!data.installed) return (
     <div className="card"><Empty illo={<ContainersIllo />} title="Docker isn&apos;t installed">
       Ask the assistant: &ldquo;Install Docker and add me to the docker group&rdquo;.
@@ -35,7 +36,7 @@ export default function Docker() {
     <>
       <div className="card card-flush">
         <div className="card-head" style={{ paddingBottom: 12 }}>
-          <div className="card-title"><Boxes size={14} /> {running} of {data.containers.length} running</div>
+          <div className="card-title"><BrandIcon name="docker" size={15} /> {running} of {data.containers.length} running</div>
         </div>
         <table>
           <thead><tr><th>Container</th><th>State</th><th>Ports</th><th className="num">CPU</th><th className="num">Memory</th><th /></tr></thead>

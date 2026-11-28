@@ -2,7 +2,7 @@
 // The assistant: a streaming Gemini chat that acts on the server, plus a web search agent.
 // Hold send to think harder (Quick, Think, Think deeply map to Gemini thinking levels).
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Brain, Feather, Globe, Workflow, Zap } from "lucide-react";
+import { Globe, Workflow } from "lucide-react";
 import { api } from "./api";
 import { ToolStep, type Step } from "./Steps";
 import { motion, AnimatePresence, ARRIVE } from "./motion";
@@ -12,6 +12,7 @@ import { ModelPicker, type PickerModel } from "./ui/model-picker";
 import { AiStatus } from "./ui/ai-status";
 import { WebSearch, WebSearchAnswer, WebSearchCitation, type WebSource } from "./ui/web-search";
 import { toast } from "./ui/toast";
+import { BrandIcon } from "./ui/kit";
 
 type AiTurn = { role: "ai"; id: number; status: string; detail?: string; steps: Step[]; text: string; error?: string; started: number; elapsed?: number };
 type SearchTurn = { role: "search"; id: number; query: string; status: "searching" | "done"; sources: WebSource[]; answer: string; error?: string };
@@ -26,7 +27,7 @@ const PLACEHOLDERS = ["Ask your server anything", "Why is the fan so loud?", "In
 const SEARCH_PLACEHOLDERS = ["Search the web", "Best Minecraft server settings for 4 GB RAM", "Is my kernel version affected by the latest CVE?"];
 const SUGGESTIONS = ["Why is my server slow right now?", "Install Docker and run Jellyfin", "Set up nightly backups of /srv/nas", "Check disk health and clean up old logs"];
 
-const iconFor = (id: string) => (id.includes("pro") ? <Brain size={14} /> : id.includes("lite") ? <Feather size={14} /> : <Zap size={14} />);
+const iconFor = (_id: string) => <BrandIcon name="gemini" size={14} />;
 
 function detailFor(step: Step) {
   const a = (step.args ?? {}) as Record<string, unknown>;

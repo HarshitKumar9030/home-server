@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, BatteryMedium, Bot, Cpu, HardDrive, MemoryStick, Thermometer, Wifi } from "lucide-react";
+import { ArrowDown, ArrowUp, BatteryMedium, Cpu, HardDrive, MemoryStick, Package, RotateCcw, Thermometer, Timer, Wifi } from "lucide-react";
 import { api, fmtBytes, fmtUptime } from "./api";
+import { CardSkeleton, Bone, ShaderCanvas, Chip, Tabs, BrandIcon, Tooltip } from "./ui/kit";
 import Chart, { Ring } from "./Chart";
 import { Item, item, Num, Stagger } from "./motion";
 import Todos from "./Todos";
@@ -58,7 +59,13 @@ export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: str
     }
   }, [hist, metric]);
 
-  if (!s) return <div className="faint">Connecting to your server…</div>;
+  if (!s) return (
+    <div className="stack">
+      <div className="hero"><Bone w={260} h={64} r={16} /><Bone w={320} h={26} r={13} /></div>
+      <div className="grid g4"><CardSkeleton /><CardSkeleton /><CardSkeleton /><CardSkeleton /></div>
+      <div className="card"><Bone w={120} h={10} /><Bone w={90} h={30} r={8} style={{ margin: "10px 0 16px" }} /><Bone w="100%" h={190} r={10} /></div>
+    </div>
+  );
 
   const memP = (s.mem_used / s.mem_total) * 100;
   const root = s.disks.find((d) => d.mount === "/") ?? s.disks[0];
@@ -71,16 +78,24 @@ export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: str
   return (
     <Stagger className="stack">
       <Item variants={item}>
-      {/* Identity strip: one line, status said once */}
-      <div className="card row-gap" style={{ padding: "12px 16px" }}>
-        <span className="dot" data-tone="ok" />
-        <span className="strong">{s.hostname}</span>
-        <span className="faint">{s.os} · up {fmtUptime(s.uptime)}</span>
-        <div style={{ marginLeft: "auto" }} className="row-gap">
-          {updates && updates.count > 0 && <button className="badge" data-tone="accent" style={{ border: 0, cursor: "pointer" }} onClick={() => go("system")}>{updates.count} updates</button>}
-          {updates?.reboot_required && <span className="badge" data-tone="warn">Reboot required</span>}
-          {s.battery && <span className="badge"><BatteryMedium size={13} /> {s.battery.capacity}% {s.battery.status.toLowerCase()}</span>}
-          <button className="btn" onClick={onAsk}><Bot size={14} /> Ask AI</button>
+      {/* Hero: a flat pink-tide shader stage, the host on a solid plate */}
+      <div className="hero">
+        <ShaderCanvas />
+        <div className="hero-plate">
+          <span className="os"><BrandIcon name="ubuntu" size={22} /></span>
+          <div style={{ minWidth: 0 }}>
+            <div className="hero-name">{s.hostname}</div>
+            <div className="faint" style={{ fontSize: 12.5 }}>{s.os}</div>
+          </div>
+        </div>
+        <div className="hero-foot">
+          <Chip tone="ok" icon={<span className="dot" data-tone="ok" />}>Online</Chip>
+          <Tooltip label="Time since the last boot"><Chip icon={<Timer size={12} />}>Up {fmtUptime(s.uptime)}</Chip></Tooltip>
+          <Tooltip label={`Kernel ${s.kernel}`}><Chip icon={<Cpu size={12} />}>{s.cpu_cores.length} threads</Chip></Tooltip>
+          {s.battery && <Tooltip label={s.battery.status === "Discharging" ? "On battery: plug the charger in" : "Charger connected"}><Chip tone={s.battery.status === "Discharging" ? "warn" : undefined} icon={<BatteryMedium size={12} />}>{s.battery.capacity}% {s.battery.status.toLowerCase()}</Chip></Tooltip>}
+          {updates && updates.count > 0 && <button className="chip chip-button" data-tone="accent" onClick={() => go("system")}><span className="chip-icon"><Package size={12} /></span>{updates.count} updates</button>}
+          {updates?.reboot_required && <Chip tone="warn" icon={<RotateCcw size={12} />}>Reboot required</Chip>}
+          <button className="btn primary end" onClick={onAsk}><BrandIcon name="gemini" size={14} mono /> Ask AI</button>
         </div>
       </div>
       </Item>
@@ -104,16 +119,12 @@ export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: str
             <div className="big hero-num" style={{ marginTop: 4 }}>{headline}</div>
           </div>
           <div className="end" style={{ alignSelf: "flex-start", flexWrap: "wrap", justifyContent: "flex-end" }}>
-            <div className="seg">
-              {(["cpu", "mem", "net", "disk", "temp"] as const).map((m) => (
-                <button key={m} data-on={metric === m || undefined} onClick={() => setMetric(m)}>
-                  {{ cpu: "CPU", mem: "Memory", net: "Network", disk: "Disk I/O", temp: "Temp" }[m]}
-                </button>
-              ))}
-            </div>
-            <div className="seg">
-              {RANGES.map((r) => <button key={r} data-on={range === r || undefined} onClick={() => setRange(r)}>{r}</button>)}
-            </div>
+            <Tabs size="sm" value={metric} onChange={setMetric} items={[
+              { id: "cpu", label: "CPU", icon: <Cpu size={12} /> }, { id: "mem", label: "Memory", icon: <MemoryStick size={12} /> },
+              { id: "net", label: "Network", icon: <Wifi size={12} /> }, { id: "disk", label: "Disk I/O", icon: <HardDrive size={12} /> },
+              { id: "temp", label: "Temp", icon: <Thermometer size={12} /> },
+            ]} />
+            <Tabs size="sm" value={range} onChange={setRange} items={RANGES.map((r) => ({ id: r, label: r }))} />
           </div>
         </div>
         {chart.series.length > 1 && (

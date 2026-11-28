@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Plus, Square } from "lucide-react";
+import { Plus, Square, HardDrive, ShieldCheck, Package, Cloud } from "lucide-react";
+import { BrandIcon, Bone } from "./ui/kit";
 import { api } from "./api";
 import { toast } from "./ui/toast";
 import { Step, ToolStep } from "./Steps";
@@ -13,11 +14,12 @@ const tone = (s: string) => (s === "running" ? "run" : s === "done" ? "ok" : s =
 
 export default function Agents() {
   const [list, setList] = useState<Agent[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
 
-  const load = () => api<Agent[]>("/api/agents").then(setList).catch(() => {});
+  const load = () => api<Agent[]>("/api/agents").then((l) => { setList(l); setLoaded(true); }).catch(() => {});
   useEffect(() => { load(); const t = setInterval(load, 2000); return () => clearInterval(t); }, []);
 
   const spawn = async () => {
@@ -36,10 +38,24 @@ export default function Agents() {
           <div className="card-title">New agent</div>
           <input className="input" placeholder="Name (optional)" value={name} onChange={(e) => setName(e.target.value)} />
           <textarea className="input" rows={4} placeholder="Goal, e.g. Install Nextcloud with Docker on port 8081 and tell me the admin URL" value={goal} onChange={(e) => setGoal(e.target.value)} />
+          <div className="chips">
+            {[
+              { icon: <BrandIcon name="nextcloud" size={12} />, label: "Nextcloud", goal: "Install Nextcloud with Docker on port 8081, then tell me the admin URL and how to log in." },
+              { icon: <HardDrive size={12} />, label: "Disk audit", goal: "Find what is using the most disk space, list the top 15 folders and safe things to clean up. Don't delete anything." },
+              { icon: <ShieldCheck size={12} />, label: "Security check", goal: "Audit SSH config, open ports, failed logins and pending security updates. Report risks in plain words. Change nothing." },
+              { icon: <Package size={12} />, label: "Backups", goal: "Set up a nightly backup of /srv/nas/Documents and /srv/nas/Photos to /srv/nas/Backups with rsync and a systemd timer, keeping 7 days." },
+              { icon: <Cloud size={12} />, label: "Tunnel", goal: "Check whether Tailscale and cloudflared are installed and running, and explain how to reach this server from outside." },
+            ].map((c) => (
+              <button key={c.label} type="button" className="chip chip-button" onClick={() => { setGoal(c.goal); setName(c.label); }}>
+                <span className="chip-icon">{c.icon}</span><span className="chip-text">{c.label}</span>
+              </button>
+            ))}
+          </div>
           <button className="btn primary" onClick={spawn} disabled={!goal.trim()}><Plus size={14} /> Start agent</button>
         </div>
         <div className="card" style={{ padding: 6 }}>
-          {list.length === 0 && <div className="faint" style={{ padding: 12 }}>No agents yet.</div>}
+          {!loaded && [70, 52, 64].map((w, i) => <div key={i} className="row-gap" style={{ padding: "9px 10px", flexWrap: "nowrap" }}><Bone w={8} h={8} r={4} /><Bone w={`${w}%`} h={9} /></div>)}
+          {loaded && list.length === 0 && <div className="faint" style={{ padding: 12, fontSize: 12.5 }}>No agents yet. Pick a chip above to start one.</div>}
           <AnimatePresence initial={false}>{list.map((a) => (
             <motion.button layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 30 }} transition={{ duration: 0.35, ease: ARRIVE }} key={a.id} className="nav" data-active={cur?.id === a.id || undefined} onClick={() => setOpen(a.id)}>
               <span className="dot" data-tone={tone(a.status)} />

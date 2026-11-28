@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Globe, Lock, Pause, Play, Plus, RotateCw, Trash2, X } from "lucide-react";
 import { api, wsUrl } from "./api";
+import { dialog, BrandIcon, CardSkeleton } from "./ui/kit";
 import { AnimatePresence, motion, ARRIVE } from "./motion";
 import { Empty } from "./Illustrations";
 
@@ -206,7 +207,7 @@ export default function Browser() {
     } catch (e) { setErr((e as Error).message); }
   };
 
-  if (!data) return <div className="faint">Loading browsers…</div>;
+  if (!data) return <div className="grid" style={{ gridTemplateColumns: "minmax(0, 240px) minmax(0, 1fr)" }}><CardSkeleton lines={3} big={false} /><div className="card" style={{ height: 420 }}><span className="bone" style={{ width: "100%", height: "100%", borderRadius: 10 }} /></div></div>;
   const cur = data.sessions.find((x) => x.id === open && x.running);
 
   return (
@@ -231,7 +232,7 @@ export default function Browser() {
                   {x.running && <button className="btn ghost icon" style={{ width: 24, height: 24 }} title="Pause (keeps tabs and logins, frees memory)"
                     onClick={(e) => { e.stopPropagation(); api(`/api/browsers/${x.id}/stop`, { method: "POST" }).then(load); }}><Pause size={13} /></button>}
                   <button className="btn ghost icon" style={{ width: 24, height: 24 }} title="Close browser"
-                    onClick={(e) => { e.stopPropagation(); if (confirm("Close this browser? Its tabs, cookies and logins are deleted.")) api(`/api/browsers/${x.id}`, { method: "DELETE" }).then(() => { if (open === x.id) setOpen(null); load(); }); }}>
+                    onClick={(e) => { e.stopPropagation(); dialog.confirm({ title: "Delete this browser?", body: "Its tabs, cookies, saved logins and history are deleted. Downloads on the NAS stay.", confirm: "Delete", danger: true, icon: <Trash2 size={18} /> }).then((ok) => { if (ok) api(`/api/browsers/${x.id}`, { method: "DELETE" }).then(() => { if (open === x.id) setOpen(null); load(); }); }); }}>
                     <Trash2 size={13} />
                   </button>
                 </div>

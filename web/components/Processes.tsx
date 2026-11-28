@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api, fmtBytes } from "./api";
+import { RowsSkeleton } from "./ui/kit";
 
 type P = { pid: number; name: string; cpu: number; mem: number };
 
@@ -12,6 +13,7 @@ export default function Processes() {
     const t = setInterval(load, 3000);
     return () => clearInterval(t);
   }, []);
+  if (!ps.length) return <RowsSkeleton rows={10} cols={4} />;
   return (
     <div className="card card-flush">
       <table>
