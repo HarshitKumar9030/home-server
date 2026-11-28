@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Plus, Square } from "lucide-react";
 import { api } from "./api";
 import { Step, ToolStep } from "./Steps";
+import { AnimatePresence, motion, ARRIVE } from "./motion";
+import { AgentsIllo, Empty } from "./Illustrations";
 
 type Agent = { id: string; name: string; goal: string; status: string; steps: Step[]; result: string | null; started: string };
 
@@ -36,13 +38,13 @@ export default function Agents() {
         </div>
         <div className="card" style={{ padding: 6 }}>
           {list.length === 0 && <div className="faint" style={{ padding: 12 }}>No agents yet.</div>}
-          {list.map((a) => (
-            <button key={a.id} className="nav" data-active={cur?.id === a.id || undefined} onClick={() => setOpen(a.id)}>
+          <AnimatePresence initial={false}>{list.map((a) => (
+            <motion.button layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 30 }} transition={{ duration: 0.35, ease: ARRIVE }} key={a.id} className="nav" data-active={cur?.id === a.id || undefined} onClick={() => setOpen(a.id)}>
               <span className="dot" data-tone={tone(a.status)} />
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.name}</span>
               <span className="faint" style={{ marginLeft: "auto", fontSize: 12 }}>{a.steps.length}</span>
-            </button>
-          ))}
+            </motion.button>
+          ))}</AnimatePresence>
         </div>
       </div>
       {cur ? (
@@ -58,11 +60,14 @@ export default function Agents() {
             )}
           </div>
           <div className="muted" style={{ marginBottom: 12, whiteSpace: "pre-wrap" }}>{cur.goal}</div>
-          {cur.steps.map((s, i) => s.kind === "tool" ? <ToolStep key={i} s={s} /> : <div key={i} style={{ margin: "8px 0", whiteSpace: "pre-wrap" }}>{s.text}</div>)}
+          {cur.steps.map((s, i) => (
+            <motion.div key={cur.id + i} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: ARRIVE }}>
+              {s.kind === "tool" ? <ToolStep s={s} /> : <div style={{ margin: "8px 0", whiteSpace: "pre-wrap" }}>{s.text}</div>}
+            </motion.div>))}
           {cur.status === "running" && <div className="faint" style={{ marginTop: 10 }}><span className="thinking"><i /><i /><i /></span> working</div>}
           {cur.result && cur.status !== "done" && <div className="err" style={{ marginTop: 10 }}>{cur.result}</div>}
         </div>
-      ) : <div className="card faint">Start an agent to see its live log here.</div>}
+      ) : <div className="card"><Empty illo={<AgentsIllo />} title="No agents yet">Describe a job on the left, or ask the assistant. Each agent works on its own and logs every step here.</Empty></div>}
     </div>
   );
 }

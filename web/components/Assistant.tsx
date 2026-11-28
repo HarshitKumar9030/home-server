@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Bot, Workflow } from "lucide-react";
 import { api } from "./api";
 import { Step, ToolStep } from "./Steps";
+import { motion, ARRIVE } from "./motion";
+import { ChatIllo } from "./Illustrations";
 
 type Turn = { role: "user" | "ai"; text: string; steps?: Step[]; error?: boolean };
 
@@ -44,6 +46,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
         <div className="thread-inner">
           {turns.length === 0 && (
             <div className="empty">
+              <div style={{ display: "grid", placeItems: "center", marginBottom: 12 }}><ChatIllo /></div>
               <div className="empty-title">What should your server do?</div>
               <div className="muted">Folioo can inspect, install, fix and automate. Long jobs run as background agents.</div>
               <div className="suggest">
@@ -52,15 +55,15 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
             </div>
           )}
           {turns.map((t, i) =>
-            t.role === "user" ? <div key={i} className="msg-user">{t.text}</div> : (
-              <div key={i} className="msg-ai">
+            t.role === "user" ? <motion.div key={i} className="msg-user" initial={{ opacity: 0, y: 10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.3, ease: ARRIVE }} style={{ transformOrigin: "bottom right" }}>{t.text}</motion.div> : (
+              <motion.div key={i} className="msg-ai" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: ARRIVE }}>
                 <div className="who"><Bot size={14} /> Folioo</div>
                 {t.steps?.map((s, j) => <ToolStep key={j} s={s} />)}
                 {t.steps?.some((s) => s.name === "spawn_agent") && (
                   <button className="btn" style={{ margin: "4px 0 10px", display: "flex" }} onClick={onAgents}><Workflow size={14} /> Open agents</button>
                 )}
                 <div style={{ color: t.error ? "var(--ss-danger-text)" : undefined }}>{t.text}</div>
-              </div>
+              </motion.div>
             ))}
           {busy && <div className="msg-ai"><div className="who"><Bot size={14} /> Folioo <span className="thinking"><i /><i /><i /></span></div></div>}
           <div ref={end} />

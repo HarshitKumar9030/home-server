@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import {
-  Activity, Bot, Boxes, FolderOpen, Gauge, LogOut, Monitor, Moon, Network as NetIcon,
-  ScrollText, Server, Settings2, SquareTerminal, Sun, Workflow,
+  Activity, Bot, Boxes, FolderOpen, Gauge, LogOut, Menu, Monitor, Network as NetIcon,
+  ScrollText, Server, Settings2, SquareTerminal, Workflow,
 } from "lucide-react";
 import { api, AuthError } from "@/components/api";
+import { MotionRoot, Page, Sheet, motion } from "@/components/motion";
 import Login from "@/components/Login";
 import Overview from "@/components/Overview";
 import Assistant from "@/components/Assistant";
@@ -39,25 +40,76 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
+const THEMES = [
+  { id: "light", label: "Light", bg: "#f6f5f4", dot: "#3b82f6" },
+  { id: "dark", label: "Dark", bg: "#111113", dot: "#3b82f6" },
+  { id: "pink", label: "Hot pink", bg: "#fbf3f7", dot: "#ff2e93" },
+  { id: "pink-dark", label: "Hot pink dark", bg: "#1a1116", dot: "#ff4fa7" },
+] as const;
+type Theme = (typeof THEMES)[number]["id"];
+
 function useTheme() {
-  const [theme, setTheme] = useState<"light" | "dark">("dark");
+  const [theme, setTheme] = useState<Theme>("dark");
   useEffect(() => {
-    let t: "light" | "dark" = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-    try { const s = localStorage.getItem("folioo-theme"); if (s === "light" || s === "dark") t = s; } catch {}
+    let t: Theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    try { const s = localStorage.getItem("folioo-theme") as Theme | null; if (s && THEMES.some((x) => x.id === s)) t = s; } catch {}
     setTheme(t);
   }, []);
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    const el = document.documentElement;
+    el.dataset.theme = theme === "dark" || theme === "pink-dark" ? "dark" : "light";
+    if (theme.startsWith("pink")) el.dataset.accent = "pink"; else delete el.dataset.accent;
     try { localStorage.setItem("folioo-theme", theme); } catch {}
   }, [theme]);
-  return [theme, () => setTheme((t) => (t === "dark" ? "light" : "dark"))] as const;
+  return [theme, setTheme] as const;
+}
+
+function Nav({ tab, go, running, theme, setTheme, signOut, pillId }: {
+  tab: Tab; go: (t: Tab) => void; running: number; theme: Theme; setTheme: (t: Theme) => void; signOut: () => void; pillId: string;
+}) {
+  let lastGroup = "";
+  return (
+    <>
+      <div className="wordmark">Folioo <span>home server</span></div>
+      {TABS.map((t) => {
+        const header = t.group && t.group !== lastGroup ? <div className="nav-group">{t.group}</div> : null;
+        lastGroup = t.group;
+        const on = tab === t.id;
+        return (
+          <div key={t.id} style={{ display: "contents" }}>
+            {header}
+            <button className="nav" data-active={on || undefined} onClick={() => go(t.id)}>
+              {on && <motion.span layoutId={pillId} className="nav-pill" transition={{ type: "spring", stiffness: 520, damping: 40 }} />}
+              <t.icon size={16} strokeWidth={1.75} />
+              <span>{t.label}</span>
+              {t.id === "agents" && running > 0 && (
+                <motion.span className="count" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>{running}</motion.span>
+              )}
+            </button>
+          </div>
+        );
+      })}
+      <div className="side-foot">
+        <div className="nav-group" style={{ paddingTop: 0 }}>Theme</div>
+        <div className="themes">
+          {THEMES.map((t) => (
+            <button key={t.id} className="theme-swatch" title={t.label} aria-label={t.label} data-on={theme === t.id || undefined}
+              style={{ background: t.bg }} onClick={() => setTheme(t.id)}><i style={{ background: t.dot }} /></button>
+          ))}
+        </div>
+        <button className="nav" onClick={signOut}><LogOut size={16} strokeWidth={1.75} /> <span>Sign out</span></button>
+        <div className="powered">Powered by <b>Folioo</b></div>
+      </div>
+    </>
+  );
 }
 
 export default function Home() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
   const [running, setRunning] = useState(0);
-  const [theme, toggleTheme] = useTheme();
+  const [sheet, setSheet] = useState(false);
+  const [theme, setTheme] = useTheme();
 
   useEffect(() => {
     const h = location.hash.slice(1) as Tab;
@@ -74,64 +126,50 @@ export default function Home() {
     return () => clearInterval(t);
   }, [authed]);
 
-  const go = (t: Tab) => { setTab(t); history.replaceState(null, "", `#${t}`); };
+  const go = (t: Tab) => { setTab(t); setSheet(false); history.replaceState(null, "", `#${t}`); };
+  const closeSheet = useCallback(() => setSheet(false), []);
+  const signOut = () => api("/api/logout", { method: "POST" }).then(() => setAuthed(false));
 
   if (authed === null) return null;
-  if (!authed) return <Login onDone={() => setAuthed(true)} />;
+  if (!authed) return <MotionRoot><Login onDone={() => setAuthed(true)} /></MotionRoot>;
 
   const cur = TABS.find((t) => t.id === tab)!;
-  let lastGroup = "";
+  const navProps = { tab, go, running, theme, setTheme, signOut };
 
   return (
-    <div className="shell">
-      <aside className="side">
-        <div className="wordmark">Folioo <span>home server</span></div>
-        {TABS.map((t) => {
-          const header = t.group && t.group !== lastGroup ? <div className="nav-group">{t.group}</div> : null;
-          lastGroup = t.group;
-          return (
-            <div key={t.id} style={{ display: "contents" }}>
-              {header}
-              <button className="nav" data-active={tab === t.id || undefined} onClick={() => go(t.id)}>
-                <t.icon size={16} strokeWidth={1.75} />
-                {t.label}
-                {t.id === "agents" && running > 0 && <span className="count">{running}</span>}
-              </button>
-            </div>
-          );
-        })}
-        <div className="side-foot">
-          <button className="nav" onClick={toggleTheme}>
-            {theme === "dark" ? <Sun size={16} strokeWidth={1.75} /> : <Moon size={16} strokeWidth={1.75} />}
-            {theme === "dark" ? "Light mode" : "Dark mode"}
-          </button>
-          <button className="nav" onClick={() => api("/api/logout", { method: "POST" }).then(() => setAuthed(false))}>
-            <LogOut size={16} strokeWidth={1.75} /> Sign out
-          </button>
-          <div className="powered">Powered by <b>Folioo</b></div>
-        </div>
-      </aside>
-      <main className="main">
-        <header className="top">
-          <div className="top-title">{cur.label}</div>
-          <div className="top-sub">{cur.sub}</div>
-        </header>
-        {tab === "ai" ? <Assistant onAgents={() => go("agents")} /> : (
-          <div className="content">
-            {tab === "overview" && <Overview onAsk={() => go("ai")} go={(t) => go(t as Tab)} />}
-            {tab === "agents" && <Agents />}
-            {tab === "storage" && <Storage />}
-            {tab === "docker" && <Docker />}
-            {tab === "services" && <Services />}
-            {tab === "processes" && <Processes />}
-            {tab === "logs" && <Logs />}
-            {tab === "network" && <Network />}
-            {tab === "terminal" && <Terminal />}
-            {tab === "desktop" && <Desktop />}
-            {tab === "system" && <System />}
+    <MotionRoot>
+      <div className="shell">
+        <aside className="side"><Nav {...navProps} pillId="nav-pill" /></aside>
+        <Sheet open={sheet} onClose={closeSheet}><Nav {...navProps} pillId="sheet-pill" /></Sheet>
+        <main className="main">
+          <div className="mobile-bar">
+            <button className="btn ghost icon" aria-label="Open menu" onClick={() => setSheet(true)}><Menu size={18} /></button>
+            <div className="top-title">{cur.label}</div>
+            {running > 0 && <span className="badge" data-tone="accent" style={{ marginLeft: "auto" }}>{running} running</span>}
           </div>
-        )}
-      </main>
-    </div>
+          <header className="top">
+            <div className="top-title">{cur.label}</div>
+            <div className="top-sub">{cur.sub}</div>
+          </header>
+          <Page id={tab}>
+            {tab === "ai" ? <Assistant onAgents={() => go("agents")} /> : (
+              <div className="content">
+                {tab === "overview" && <Overview onAsk={() => go("ai")} go={(t) => go(t as Tab)} />}
+                {tab === "agents" && <Agents />}
+                {tab === "storage" && <Storage />}
+                {tab === "docker" && <Docker />}
+                {tab === "services" && <Services />}
+                {tab === "processes" && <Processes />}
+                {tab === "logs" && <Logs />}
+                {tab === "network" && <Network />}
+                {tab === "terminal" && <Terminal />}
+                {tab === "desktop" && <Desktop />}
+                {tab === "system" && <System />}
+              </div>
+            )}
+          </Page>
+        </main>
+      </div>
+    </MotionRoot>
   );
 }

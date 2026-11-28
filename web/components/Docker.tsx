@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { Boxes, Play, RotateCw, ScrollText, Square, X } from "lucide-react";
 import { api } from "./api";
+import { Modal, motion, AnimatePresence } from "./motion";
+import { ContainersIllo, Empty } from "./Illustrations";
 
 type C = { id: string; name: string; image: string; state: string; status: string; ports: string; cpu: string | null; mem: string | null };
 
@@ -21,11 +23,9 @@ export default function Docker() {
 
   if (!data) return <div className="faint">Loading containers…</div>;
   if (!data.installed) return (
-    <div className="card empty-note">
-      <Boxes size={22} color="var(--ss-icon)" />
-      <div className="strong" style={{ marginTop: 8 }}>Docker isn&apos;t installed</div>
-      <div style={{ marginTop: 4 }}>Ask the assistant: &ldquo;Install Docker and add me to the docker group&rdquo;.</div>
-    </div>
+    <div className="card"><Empty illo={<ContainersIllo />} title="Docker isn&apos;t installed">
+      Ask the assistant: &ldquo;Install Docker and add me to the docker group&rdquo;.
+    </Empty></div>
   );
 
   const running = data.containers.filter((c) => c.state === "running").length;
@@ -39,8 +39,8 @@ export default function Docker() {
         <table>
           <thead><tr><th>Container</th><th>State</th><th>Ports</th><th className="num">CPU</th><th className="num">Memory</th><th /></tr></thead>
           <tbody>
-            {data.containers.map((c) => (
-              <tr key={c.id}>
+            <AnimatePresence initial={false}>{data.containers.map((c) => (
+              <motion.tr key={c.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                 <td><div className="strong">{c.name}</div><div className="mono faint">{c.image}</div></td>
                 <td><span className="badge" data-tone={c.state === "running" ? "ok" : c.state === "exited" ? undefined : "warn"}><span className="dot" data-tone={c.state === "running" ? "ok" : undefined} />{c.status}</span></td>
                 <td className="mono faint" style={{ maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.ports || "none"}</td>
@@ -53,23 +53,21 @@ export default function Docker() {
                     <button className="btn ghost icon" disabled={busy === c.id} title="Stop" onClick={() => act(c, "stop")}><Square size={14} /></button>
                   </> : <button className="btn ghost icon" disabled={busy === c.id} title="Start" onClick={() => act(c, "start")}><Play size={14} /></button>}
                 </td>
-              </tr>
-            ))}
+              </motion.tr>
+            ))}</AnimatePresence>
           </tbody>
         </table>
-        {!data.containers.length && <div className="empty-note">No containers yet. Ask the assistant to set up Jellyfin, Immich or Nextcloud.</div>}
+        {!data.containers.length && <Empty illo={<ContainersIllo />} title="No containers yet">Ask the assistant to set up Jellyfin, Immich or Nextcloud.</Empty>}
       </div>
-      {logs && (
-        <div className="modal-back" onClick={() => setLogs(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <Modal open={!!logs} onClose={() => setLogs(null)}>
+        {logs && (<>
             <div className="card-head" style={{ padding: "12px 16px", margin: 0 }}>
               <div className="card-title"><ScrollText size={14} /> {logs.name}</div>
               <button className="btn ghost icon end" onClick={() => setLogs(null)}><X size={14} /></button>
             </div>
             <pre>{logs.text || "No output."}</pre>
-          </div>
-        </div>
-      )}
+        </>)}
+      </Modal>
     </>
   );
 }

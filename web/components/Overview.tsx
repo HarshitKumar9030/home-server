@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, BatteryMedium, Bot, Cpu, HardDrive, MemoryStick, Thermometer, Wifi } from "lucide-react";
 import { api, fmtBytes, fmtUptime } from "./api";
 import Chart, { Ring } from "./Chart";
+import { Item, item, Num, Stagger } from "./motion";
 
 export type Stats = {
   hostname: string; os: string; kernel: string; uptime: number; load: number[];
@@ -67,7 +68,8 @@ export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: str
   const headline = chart.series.map((x) => chart.fmt(x.values[i] ?? 0)).join("  ·  ");
 
   return (
-    <div className="stack">
+    <Stagger className="stack">
+      <Item variants={item}>
       {/* Identity strip: one line, status said once */}
       <div className="card row-gap" style={{ padding: "12px 16px" }}>
         <span className="dot" data-tone="ok" />
@@ -80,8 +82,9 @@ export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: str
           <button className="btn" onClick={onAsk}><Bot size={14} /> Ask Folioo</button>
         </div>
       </div>
+      </Item>
 
-      <div className="grid g4">
+      <Item variants={item} className="grid g4">
         <Tile icon={<Cpu size={14} />} title="CPU" value={s.cpu_usage.toFixed(0)} unit="%" ring={s.cpu_usage}
           sub={`Load ${s.load[0].toFixed(2)} · ${s.cpu_cores.length} threads`} onClick={() => setMetric("cpu")} on={metric === "cpu"} />
         <Tile icon={<MemoryStick size={14} />} title="Memory" value={fmtBytes(s.mem_used).split(" ")[0]} unit={`${fmtBytes(s.mem_used).split(" ")[1]} of ${fmtBytes(s.mem_total)}`} ring={memP}
@@ -91,9 +94,9 @@ export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: str
         <Tile icon={<Wifi size={14} />} title="Network" value={last ? fmtBytes(last.rx + last.tx).split(" ")[0] : "0"} unit={`${last ? fmtBytes(last.rx + last.tx).split(" ")[1] : "B"}/s`}
           ring={last ? (Math.max(last.rx, last.tx) / 12_500_000) * 100 : 0}
           sub={last ? `↓ ${fmtBytes(last.rx)}/s  ↑ ${fmtBytes(last.tx)}/s` : "Measuring…"} onClick={() => setMetric("net")} on={metric === "net"} />
-      </div>
+      </Item>
 
-      <div className="card">
+      <Item variants={item} className="card">
         <div className="card-head">
           <div>
             <div className="card-title">{chart.series.map((x) => x.label).join(" and ")}</div>
@@ -118,9 +121,9 @@ export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: str
           </div>
         )}
         <Chart series={chart.series} times={times} max={chart.max} format={chart.fmt} height={190} onScrub={setScrub} />
-      </div>
+      </Item>
 
-      <div className="grid g-main">
+      <Item variants={item} className="grid g-main">
         <div className="card">
           <div className="card-head"><div className="card-title"><Cpu size={14} /> Per-thread load</div><div className="end faint" style={{ fontSize: 12 }}>{s.cpu_brand.replace(/\(R\)|\(TM\)|CPU|@.*$/g, "").trim()}</div></div>
           <div className="cores" style={{ gridTemplateColumns: `repeat(${s.cpu_cores.length}, minmax(0, 1fr))` }}>
@@ -148,8 +151,8 @@ export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: str
           })}
           <div className="row-gap faint" style={{ fontSize: 12 }}><ArrowDown size={12} /> {fmtBytes(s.net_rx)} received <ArrowUp size={12} style={{ marginLeft: 8 }} /> {fmtBytes(s.net_tx)} sent since boot</div>
         </div>
-      </div>
-    </div>
+      </Item>
+    </Stagger>
   );
 }
 
@@ -161,7 +164,7 @@ function Tile({ icon, title, value, unit, sub, ring, onClick, on }: {
       boxShadow: on ? "0 0 0 1px var(--ss-ink-5), var(--ss-shadow-card)" : undefined }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="card-title">{icon} {title}</div>
-        <div className="big" style={{ marginTop: 8 }}>{value}<small>{unit}</small></div>
+        <div className="big" style={{ marginTop: 8 }}>{isNaN(Number(value)) ? value : <Num value={Number(value)} decimals={value.includes(".") ? 1 : 0} />}<small>{unit}</small></div>
         <div className="sub" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</div>
       </div>
       <Ring value={ring} size={48} />

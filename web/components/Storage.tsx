@@ -6,6 +6,8 @@ import {
 } from "lucide-react";
 import { api, fmtBytes } from "./api";
 import { Ring } from "./Chart";
+import { AnimatePresence, motion, ARRIVE } from "./motion";
+import { Empty, FolderIllo } from "./Illustrations";
 
 type Item = { name: string; dir: boolean; size: number; modified: string | null };
 type Nas = {
@@ -134,8 +136,8 @@ export default function Storage() {
         <table>
           <thead><tr><th>Name</th><th className="num">Size</th><th>Modified</th><th style={{ width: 120 }} /></tr></thead>
           <tbody>
-            {items.map((it) => (
-              <tr key={it.name}>
+            <AnimatePresence initial={false}>{items.map((it, k) => (
+              <motion.tr key={path + "/" + it.name} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.35, ease: ARRIVE, delay: Math.min(k, 12) * 0.02 } }} exit={{ opacity: 0, transition: { duration: 0.15 } }}>
                 <td>
                   <div className="file-name" onClick={() => it.dir ? setPath(join(it.name)) : (location.href = `/api/files/download?path=${encodeURIComponent(join(it.name))}`)}>
                     <FileGlyph item={it} /><span className="strong">{it.name}</span>
@@ -150,11 +152,11 @@ export default function Storage() {
                     <button className="btn ghost icon" title="Move to trash" onClick={() => confirm(`Move "${it.name}" to the NAS trash?`) && op({ op: "trash", path: join(it.name) })}><Trash2 size={14} /></button>
                   </div>
                 </td>
-              </tr>
-            ))}
+              </motion.tr>
+            ))}</AnimatePresence>
           </tbody>
         </table>
-        {!items.length && !err && <div className="empty-note">This folder is empty. Drop files here to upload.</div>}
+        {!items.length && !err && <Empty illo={<FolderIllo />} title="This folder is empty">Drop files anywhere on this card, or use Upload.</Empty>}
         <div className="faint" style={{ padding: "10px 16px", borderTop: "1px solid var(--ss-line)", fontSize: 12 }}>
           {items.length} items · {fmtBytes(used)} · deleted files go to <span className="mono">.trash</span>
         </div>
