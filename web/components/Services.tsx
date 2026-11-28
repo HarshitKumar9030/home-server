@@ -1,0 +1,50 @@
+"use client";
+import { useEffect, useState } from "react";
+import { RotateCw, Play, Square } from "lucide-react";
+import { api } from "./api";
+
+type Unit = { unit: string; active: string; sub: string; description: string };
+
+export default function Services() {
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [q, setQ] = useState("");
+  const [msg, setMsg] = useState("");
+
+  const load = () => api<Unit[]>("/api/services").then(setUnits).catch((e) => setMsg(String(e.message)));
+  useEffect(() => { load(); }, []);
+
+  const act = async (u: string, a: string) => {
+    setMsg(`${a} ${u}…`);
+    try { await api(`/api/services/${encodeURIComponent(u)}/${a}`, { method: "POST" }); setMsg(`${u}: ${a} ok`); load(); }
+    catch (e) { setMsg(`${u}: ${(e as Error).message}`); }
+  };
+
+  const shown = units.filter((u) => u.unit.includes(q) || u.description?.toLowerCase().includes(q.toLowerCase()));
+
+  return (
+    <div className="card" style={{ padding: 0 }}>
+      <div style={{ display: "flex", gap: 10, padding: 14, alignItems: "center" }}>
+        <input className="input" placeholder="Filter services" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 320 }} />
+        <span className="faint" style={{ fontSize: 13 }}>{msg}</span>
+      </div>
+      <table>
+        <thead><tr><th>Unit</th><th>State</th><th>Description</th><th /></tr></thead>
+        <tbody>
+          {shown.map((u) => (
+            <tr key={u.unit}>
+              <td className="mono">{u.unit}</td>
+              <td><span className="pill"><span className={`dot ${u.active === "active" ? "ok" : u.active === "failed" ? "bad" : ""}`} />{u.sub}</span></td>
+              <td className="muted">{u.description}</td>
+              <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                {u.active === "active"
+                  ? <><button className="btn ghost" onClick={() => act(u.unit, "restart")} title="Restart"><RotateCw size={13} /></button>
+                     <button className="btn ghost" onClick={() => act(u.unit, "stop")} title="Stop"><Square size={13} /></button></>
+                  : <button className="btn ghost" onClick={() => act(u.unit, "start")} title="Start"><Play size={13} /></button>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
