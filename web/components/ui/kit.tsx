@@ -73,23 +73,39 @@ export const hasBrand = (name: string) => name.startsWith("minecraft") || name i
 /* ---------------------------------------------------------------- Tooltip */
 
 export function Tooltip({ label, children, side = "top", className }: { label: ReactNode; children: ReactNode; side?: "top" | "bottom"; className?: string }) {
-  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ x: number; y: number; side: "top" | "bottom" } | null>(null);
+  const wrap = useRef<HTMLSpanElement>(null);
   const timer = useRef(0);
-  const show = () => { clearTimeout(timer.current); timer.current = window.setTimeout(() => setOpen(true), 280); };
-  const hide = () => { clearTimeout(timer.current); setOpen(false); };
+  // Placed in a portal at the anchor's screen position, so cards, transforms and overflow can't cover it.
+  const show = () => {
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      const r = wrap.current?.getBoundingClientRect();
+      if (!r) return;
+      const s = side === "top" && r.top < 48 ? "bottom" : side;
+      setPos({ x: r.left + r.width / 2, y: s === "top" ? r.top : r.bottom, side: s });
+    }, 280);
+  };
+  const hide = () => { clearTimeout(timer.current); setPos(null); };
+  useEffect(() => {
+    if (!pos) return;
+    addEventListener("scroll", hide, true);
+    return () => removeEventListener("scroll", hide, true);
+  }, [pos]);
   useEffect(() => () => clearTimeout(timer.current), []);
   return (
-    <span className={cn("tip-wrap", className)} onPointerEnter={(e) => e.pointerType === "mouse" && show()} onPointerLeave={hide} onFocus={show} onBlur={hide}>
+    <span ref={wrap} className={cn("tip-wrap", className)} onPointerEnter={(e) => e.pointerType === "mouse" && show()} onPointerLeave={hide} onFocus={show} onBlur={hide}>
       {children}
-      <AnimatePresence>
-        {open && (
-          <motion.span role="tooltip" className="tip" data-side={side}
-            initial={{ opacity: 0, y: side === "top" ? 4 : -4, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.98 }} transition={{ type: "spring", duration: 0.28, bounce: 0.15 }}>
-            {label}
-          </motion.span>
-        )}
-      </AnimatePresence>
+      {typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {pos && (
+            <motion.span role="tooltip" className="tip" data-side={pos.side} style={{ left: pos.x, top: pos.y }}
+              initial={{ opacity: 0, y: pos.side === "top" ? 4 : -4, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.98 }} transition={{ type: "spring", duration: 0.28, bounce: 0.15 }}>
+              {label}
+            </motion.span>
+          )}
+        </AnimatePresence>, document.body)}
     </span>
   );
 }

@@ -8,7 +8,7 @@ import { api, fmtBytes } from "./api";
 import { Ring } from "./Chart";
 import { AnimatePresence, motion, ARRIVE } from "./motion";
 import { Folder as FolderArt } from "./ui/folder";
-import { Dropzone } from "./ui/dropzone";
+import FileExplorer from "./FileExplorer";
 import { Chip, CopyChip, dialog, Tooltip, RowsSkeleton, CardSkeleton } from "./ui/kit";
 import { toast } from "./ui/toast";
 import { DeleteButton } from "./ui/delete-button";
@@ -133,76 +133,7 @@ export default function Storage() {
         </div>
       </div>
 
-      <div className={`card card-flush ${drag ? "drop" : ""}`}
-        onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
-        onDragLeave={() => setDrag(false)}
-        onDrop={(e) => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files); }}>
-        <div className="card-head" style={{ paddingBottom: 12, borderBottom: "1px solid var(--ss-line)", margin: 0 }}>
-          <div className="crumbs">
-            <button onClick={() => setPath("")}>NAS</button>
-            {crumbs.map((c, k) => (
-              <span key={k} style={{ display: "contents" }}>
-                <ChevronRight size={13} color="var(--ss-icon-faint)" />
-                <button onClick={() => setPath(crumbs.slice(0, k + 1).join("/"))}>{c}</button>
-              </span>
-            ))}
-          </div>
-          <div className="end">
-            {progress !== null && <span className="row-gap faint"><Ring value={progress} size={22} /> {progress.toFixed(0)}%</span>}
-            <button className="btn" onClick={async () => {
-              const n = await dialog.prompt({ title: "New folder", label: "Name", placeholder: "Holiday photos", confirm: "Create", icon: <FolderPlus size={18} />, validate: (v) => /[\\/]/.test(v) ? "Slashes aren't allowed" : null });
-              if (n) op({ op: "mkdir", path: join(n) }).then(() => toast.success(`Created ${n}`)).catch(() => {});
-            }}><FolderPlus size={14} /> New folder</button>
-            <button className="btn primary" data-open={showDrop || undefined} onClick={() => setShowDrop((v) => !v)}><Upload size={14} /> Upload</button>
-            <input ref={input} type="file" multiple hidden onChange={(e) => upload(e.target.files)} />
-          </div>
-        </div>
-        <AnimatePresence initial={false}>
-          {showDrop && (
-            <motion.div key="dz" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ type: "spring", duration: 0.45, bounce: 0.08 }} style={{ overflow: "hidden" }}>
-              <div style={{ padding: "12px 16px 4px" }}><Dropzone path={path} onUploaded={() => load()} /></div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-        {err && <div className="err" style={{ padding: "10px 16px" }}>{err}</div>}
-        <table>
-          <thead><tr><th>Name</th><th className="num">Size</th><th>Modified</th><th style={{ width: 120 }} /></tr></thead>
-          <tbody>
-            <AnimatePresence initial={false}>{items.map((it, k) => (
-              <motion.tr key={path + "/" + it.name} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.35, ease: ARRIVE, delay: Math.min(k, 12) * 0.02 } }} exit={{ opacity: 0, transition: { duration: 0.15 } }}>
-                <td>
-                  <div className="file-name" onClick={() => it.dir ? setPath(join(it.name)) : (location.href = `/api/files/download?path=${encodeURIComponent(join(it.name))}`)}>
-                    <FileGlyph item={it} /><span className="strong">{it.name}</span>
-                  </div>
-                </td>
-                <td className="num faint">{it.dir ? "" : fmtBytes(it.size)}</td>
-                <td className="faint">{it.modified ? new Date(it.modified).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : ""}</td>
-                <td>
-                  <div className="row-actions">
-                    {!it.dir && <a className="btn ghost icon" title="Download" href={`/api/files/download?path=${encodeURIComponent(join(it.name))}`}><Download size={14} /></a>}
-                    <button className="btn ghost icon" title="Rename" onClick={async () => {
-                      const n = await dialog.prompt({ title: `Rename ${it.dir ? "folder" : "file"}`, label: "New name", value: it.name, confirm: "Rename", icon: <Pencil size={18} />, validate: (v) => /[\\/]/.test(v) ? "Slashes aren't allowed" : null });
-                      if (n && n !== it.name) op({ op: "rename", path: join(it.name), to: join(n) }).then(() => toast.success(`Renamed to ${n}`)).catch(() => {});
-                    }}><Pencil size={14} /></button>
-                    <DeleteButton className="row-delete" title="Move to trash" onConfirm={() => op({ op: "trash", path: join(it.name) }).then(() => toast.success(`Moved ${it.name} to trash`, { description: "Restore it from the .trash folder." }))} />
-                  </div>
-                </td>
-              </motion.tr>
-            ))}</AnimatePresence>
-          </tbody>
-        </table>
-        {!loaded && !err && <div style={{ padding: "4px 0" }}>{Array.from({ length: 5 }, (_, i) => <div key={i} className="sk-row" style={{ gridTemplateColumns: "2fr 1fr 1fr 60px" }}><span className="row-gap" style={{ flexWrap: "nowrap" }}><span className="bone" style={{ width: 28, height: 28, borderRadius: 8 }} /><span className="bone" style={{ width: ["50%", "38%", "62%", "44%", "56%"][i], height: 9, borderRadius: 5 }} /></span><span className="bone" style={{ width: 40, height: 8, borderRadius: 5 }} /><span className="bone" style={{ width: 90, height: 8, borderRadius: 5 }} /><span /></div>)}</div>}
-        {loaded && !items.length && !err && (
-          <div className="empty-block">
-            <div className="folder-empty"><FolderArt size="sm" color={theme.startsWith("pink") ? "pink" : theme.includes("dark") ? "black" : "white"} /></div>
-            <span className="strong">This folder is empty</span>
-            <span style={{ fontSize: 12.5 }}>Drop files on this card, or hover the folder for a peek.</span>
-          </div>
-        )}
-        <div className="faint" style={{ padding: "10px 16px", borderTop: "1px solid var(--ss-line)", fontSize: 12 }}>
-          {items.length} items · {fmtBytes(used)} · deleted files go to <span className="mono">.trash</span>
-        </div>
-      </div>
+      <FileExplorer folderColor={theme.startsWith("pink") ? "pink" : theme.includes("dark") ? "black" : "white"} />
     </div>
   );
 }

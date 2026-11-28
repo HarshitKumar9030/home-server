@@ -13,6 +13,28 @@ import { AiStatus } from "./ui/ai-status";
 import { WebSearch, WebSearchAnswer, WebSearchCitation, type WebSource } from "./ui/web-search";
 import { toast } from "./ui/toast";
 import { BrandIcon } from "./ui/kit";
+import ShatterText from "./ui/shatter-text";
+import { useReducedMotion } from "motion/react";
+
+const HERO_PHRASES = ["What should your server do?", "Spin up a Minecraft world?", "Back up your photos tonight?", "Free up some disk space?", "Check why it's running hot?"];
+
+/** The empty-state heading: phrases shatter into the next one. Redrawn on theme change so the ink matches. */
+function HeroText() {
+  const reduced = useReducedMotion();
+  const [key, setKey] = useState("");
+  useEffect(() => {
+    const read = () => setKey(`${document.documentElement.dataset.theme}-${document.documentElement.dataset.accent ?? ""}`);
+    read();
+    const m = new MutationObserver(read);
+    m.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-accent"] });
+    return () => m.disconnect();
+  }, []);
+  if (reduced || !key) return <div className="empty-title">{HERO_PHRASES[0]}</div>;
+  return (
+    <ShatterText key={key} phrases={HERO_PHRASES} className="hero-shatter" fontSize={24} fontWeight={600}
+      particleCount={5000} displayDuration={3.2} shimmerWidth={90} scatterRadius={[12, 34]} />
+  );
+}
 
 type AiTurn = { role: "ai"; id: number; status: string; detail?: string; steps: Step[]; text: string; error?: string; started: number; elapsed?: number };
 type SearchTurn = { role: "search"; id: number; query: string; status: "searching" | "done"; sources: WebSource[]; answer: string; error?: string };
@@ -170,7 +192,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
           {turns.length === 0 && (
             <motion.div className="empty" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: ARRIVE }}>
               <div style={{ display: "grid", placeItems: "center", marginBottom: 12 }}><ChatIllo /></div>
-              <div className="empty-title">What should your server do?</div>
+              <HeroText />
               <div className="muted">It can inspect, install, fix, search the web and automate. Hold send to think harder; long jobs run as background agents.</div>
               <div className="suggest">
                 {SUGGESTIONS.map((s) => <button key={s} className="btn" onClick={() => chat(s, EFFORTS[0])}>{s}</button>)}
