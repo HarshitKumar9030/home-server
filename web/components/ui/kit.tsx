@@ -159,13 +159,29 @@ export function Select<T extends string>({ options, value, onChange, placeholder
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const [pos, setPos] = useState<{ left: number; top: number; width: number; up: boolean } | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLUListElement>(null);
   const cur = options.find((o) => o.value === value);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = root.current?.getBoundingClientRect();
+      if (!r) return;
+      const h = Math.min(options.length * 44 + 8, 320);
+      const up = r.bottom + 6 + h > innerHeight && r.top - 6 - h > 0;
+      setPos({ left: r.left, top: up ? r.top - 6 - h : r.bottom + 6, width: r.width, up });
+    };
+    place();
+    addEventListener("resize", place); addEventListener("scroll", place, true);
+    return () => { removeEventListener("resize", place); removeEventListener("scroll", place, true); };
+  }, [open, options.length]);
 
   useEffect(() => {
     if (!open) return;
     setActive(Math.max(0, options.findIndex((o) => o.value === value)));
-    const out = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    const out = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node) && !menu.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener("pointerdown", out);
     return () => document.removeEventListener("pointerdown", out);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -186,10 +202,11 @@ export function Select<T extends string>({ options, value, onChange, placeholder
         <span className="select-value">{cur?.label ?? placeholder}</span>
         <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ type: "spring", duration: 0.35, bounce: 0 }} className="select-chev"><ChevronDown size={14} /></motion.span>
       </button>
-      <AnimatePresence>
-        {open && (
-          <motion.ul role="listbox" className="select-menu" initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.99 }} transition={{ type: "spring", duration: 0.3, bounce: 0.1 }}>
+      {typeof document !== "undefined" && createPortal(<AnimatePresence>
+        {open && pos && (
+          <motion.ul ref={menu} role="listbox" className="select-menu" style={{ position: "fixed", left: pos.left, top: pos.top, width: Math.max(pos.width, 180), right: "auto", transformOrigin: pos.up ? "bottom center" : "top center" }}
+            initial={{ opacity: 0, y: pos.up ? 6 : -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: pos.up ? 4 : -4, scale: 0.99 }} transition={{ type: "spring", duration: 0.3, bounce: 0.1 }}>
             {options.map((o, i) => (
               <li key={o.value} role="option" aria-selected={o.value === value} className="select-option"
                 onPointerMove={() => setActive(i)} onClick={() => { onChange(o.value); setOpen(false); }}>
@@ -201,7 +218,7 @@ export function Select<T extends string>({ options, value, onChange, placeholder
             ))}
           </motion.ul>
         )}
-      </AnimatePresence>
+      </AnimatePresence>, document.body)}
     </div>
   );
 }

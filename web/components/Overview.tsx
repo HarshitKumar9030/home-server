@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, BatteryMedium, Cpu, HardDrive, MemoryStick, Package, RotateCcw, Thermometer, Timer, Wifi } from "lucide-react";
 import { api, fmtBytes, fmtUptime } from "./api";
-import { CardSkeleton, Bone, ShaderCanvas, Chip, Tabs, BrandIcon, Tooltip } from "./ui/kit";
+import { CardSkeleton, Bone, Chip, Tabs, BrandIcon, Tooltip } from "./ui/kit";
 import Chart, { Ring } from "./Chart";
 import { Item, item, Num, Stagger } from "./motion";
 import Todos from "./Todos";
@@ -80,7 +80,6 @@ export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: str
       <Item variants={item}>
       {/* Hero: a flat pink-tide shader stage, the host on a solid plate */}
       <div className="hero">
-        <ShaderCanvas />
         <div className="hero-plate">
           <span className="os"><BrandIcon name="ubuntu" size={22} /></span>
           <div style={{ minWidth: 0 }}>
