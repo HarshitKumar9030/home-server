@@ -4,7 +4,10 @@
 Powered by Folioo. Made by [Harshit](https://harshit.page).
 
 - **Overview**: live CPU, per-core load, memory, disks, network, temperature, battery
-- **Assistant**: chat with Gemini (`gemini-3.8-flash` by default), which can run commands, read and write files and check stats on the server
+- **Assistant**: streams live from Gemini with a status line (Thinking, Researching, Running, Writing), a model picker that lists the models your key can use, and hold-to-think-harder sending (Quick, Think, Think deeply). It can run commands, read and write files, search the web and add to your to-do list
+- **Web search agent**: Gemini grounded with Google Search, with source cards and inline citations; the assistant and background agents can call it too
+- **Notifications**: a bell for agents finishing, apps installed, a nearly full disk, heat, memory, running on battery and failed services, each also shown as a toast
+- **To-do list** on the overview, shared with the assistant
 - **Agents**: Gemini spawns background agents (or you do) for long jobs like "install Jellyfin with Docker", with a live step log and a stop button
 - **Terminal**: a real PTY shell in the browser (xterm.js over WebSocket)
 - **Desktop**: your XFCE session in the browser (noVNC over the same tunnel); native RDP through xrdp

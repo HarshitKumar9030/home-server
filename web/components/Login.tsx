@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api } from "./api";
 import { motion, ARRIVE } from "./motion";
 import { ServerIllo } from "./Illustrations";
+import { PasswordInput } from "./ui/password-input";
 
 export default function Login({ onDone }: { onDone: () => void }) {
   const [pw, setPw] = useState("");
@@ -26,7 +27,7 @@ export default function Login({ onDone }: { onDone: () => void }) {
           <div className="login-title">Sign in to your server</div>
           <div className="muted" style={{ marginTop: 2 }}>Enter the dashboard password you set during install.</div>
         </div>
-        <input className="input" type="password" autoFocus placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} />
+        <PasswordInput autoFocus placeholder="Password" value={pw} onChange={setPw} strength={false} className="max-w-none" />
         {err && <motion.div className="err" initial={{ opacity: 0, x: -4 }} animate={{ opacity: 1, x: [6, -4, 2, 0] }} transition={{ duration: 0.35 }}>{err}</motion.div>}
         <button className="btn primary" style={{ height: 36 }} disabled={busy || !pw}>
           {busy ? "Signing in…" : "Continue"}

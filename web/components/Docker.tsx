@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Boxes, Play, RotateCw, ScrollText, Square, X } from "lucide-react";
 import { api } from "./api";
+import { toast } from "./ui/toast";
 import { Modal, motion, AnimatePresence } from "./motion";
 import { ContainersIllo, Empty } from "./Illustrations";
 
@@ -17,7 +18,7 @@ export default function Docker() {
 
   const act = async (c: C, a: string) => {
     setBusy(c.id);
-    try { await api(`/api/docker/${c.id}/${a}`, { method: "POST" }); } catch (e) { alert((e as Error).message); }
+    await toast.promise(api(`/api/docker/${c.id}/${a}`, { method: "POST" }), { loading: `${a[0].toUpperCase() + a.slice(1)}ing ${c.name}…`.replace("Stoping", "Stopping"), success: `${c.name}: ${a} done`, error: (e) => (e as Error).message }).catch(() => {});
     setBusy(""); load();
   };
 

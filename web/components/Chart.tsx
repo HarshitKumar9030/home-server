@@ -83,7 +83,7 @@ export function Ring({ value, size = 56, tone }: { value: number; size?: number;
   const r = (size - 6) / 2, c = 2 * Math.PI * r;
   const color = tone ?? (value > 90 ? "var(--ss-danger)" : value > 75 ? "var(--ss-warning)" : "var(--ss-accent)");
   return (
-    <svg className="ring" width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+    <svg className="ring-svg" width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--ss-ink-2)" strokeWidth="5" />
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth="5" strokeLinecap="round"
         strokeDasharray={`${(Math.min(value, 100) / 100) * c} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`}

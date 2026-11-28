@@ -1,3 +1,4 @@
+import "./tailwind.css";
 import "./globals.css";
 import "@xterm/xterm/css/xterm.css";
 import type { Metadata } from "next";

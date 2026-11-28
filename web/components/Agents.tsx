@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Plus, Square } from "lucide-react";
 import { api } from "./api";
+import { toast } from "./ui/toast";
 import { Step, ToolStep } from "./Steps";
 import { AnimatePresence, motion, ARRIVE } from "./motion";
 import { AgentsIllo, Empty } from "./Illustrations";
@@ -23,6 +24,7 @@ export default function Agents() {
     if (!goal.trim()) return;
     await api("/api/agents", { method: "POST", body: JSON.stringify({ name: name || goal.slice(0, 40), goal }) });
     setName(""); setGoal(""); load();
+    toast.success("Agent started", { description: "You'll get a notification when it finishes." });
   };
 
   const cur = list.find((a) => a.id === open) ?? list[0];

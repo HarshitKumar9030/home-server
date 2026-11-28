@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, BatteryMedium, Bot, Cpu, HardDrive, MemoryStick, Th
 import { api, fmtBytes, fmtUptime } from "./api";
 import Chart, { Ring } from "./Chart";
 import { Item, item, Num, Stagger } from "./motion";
+import Todos from "./Todos";
 
 export type Stats = {
   hostname: string; os: string; kernel: string; uptime: number; load: number[];
@@ -152,6 +153,7 @@ export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: str
           <div className="row-gap faint" style={{ fontSize: 12 }}><ArrowDown size={12} /> {fmtBytes(s.net_rx)} received <ArrowUp size={12} style={{ marginLeft: 8 }} /> {fmtBytes(s.net_tx)} sent since boot</div>
         </div>
       </Item>
+      <Item variants={item}><Todos /></Item>
     </Stagger>
   );
 }

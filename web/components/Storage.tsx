@@ -2,12 +2,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronRight, Download, File, FileArchive, FileAudio, FileCode, FileImage, FileText, FileVideo,
-  Folder, FolderPlus, HardDrive, Pencil, Share2, Trash2, Upload,
+  Folder, FolderPlus, HardDrive, Pencil, Share2, Upload,
 } from "lucide-react";
 import { api, fmtBytes } from "./api";
 import { Ring } from "./Chart";
 import { AnimatePresence, motion, ARRIVE } from "./motion";
 import { Empty, FolderIllo } from "./Illustrations";
+import { toast } from "./ui/toast";
+import { DeleteButton } from "./ui/delete-button";
 
 type Item = { name: string; dir: boolean; size: number; modified: string | null };
 type Nas = {
@@ -50,7 +52,7 @@ export default function Storage() {
 
   const join = (n: string) => (path ? `${path}/${n}` : n);
   const op = async (body: object) => {
-    try { await api("/api/files", { method: "POST", body: JSON.stringify(body) }); load(); } catch (e) { setErr((e as Error).message); }
+    try { await api("/api/files", { method: "POST", body: JSON.stringify(body) }); load(); } catch (e) { toast.error("That didn't work", { description: (e as Error).message }); throw e; }
   };
 
   const upload = (files: FileList | null) => {
@@ -61,8 +63,8 @@ export default function Storage() {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `/api/files/upload?path=${encodeURIComponent(path)}`);
     xhr.upload.onprogress = (e) => e.lengthComputable && setProgress((e.loaded / e.total) * 100);
-    xhr.onload = () => { setProgress(null); if (xhr.status >= 300) setErr(xhr.responseText); load(); };
-    xhr.onerror = () => { setProgress(null); setErr("Upload failed"); };
+    xhr.onload = () => { setProgress(null); if (xhr.status >= 300) toast.error("Upload failed", { description: xhr.responseText }); else toast.success(`Uploaded ${files.length} file${files.length === 1 ? "" : "s"}`); load(); };
+    xhr.onerror = () => { setProgress(null); toast.error("Upload failed"); };
     setProgress(0);
     xhr.send(fd);
   };
@@ -149,7 +151,7 @@ export default function Storage() {
                   <div className="row-actions">
                     {!it.dir && <a className="btn ghost icon" title="Download" href={`/api/files/download?path=${encodeURIComponent(join(it.name))}`}><Download size={14} /></a>}
                     <button className="btn ghost icon" title="Rename" onClick={() => { const n = prompt("Rename to", it.name); if (n && n !== it.name) op({ op: "rename", path: join(it.name), to: join(n) }); }}><Pencil size={14} /></button>
-                    <button className="btn ghost icon" title="Move to trash" onClick={() => confirm(`Move "${it.name}" to the NAS trash?`) && op({ op: "trash", path: join(it.name) })}><Trash2 size={14} /></button>
+                    <DeleteButton className="row-delete" title="Move to trash" onConfirm={() => op({ op: "trash", path: join(it.name) }).then(() => toast.success(`Moved ${it.name} to trash`, { description: "Restore it from the .trash folder." }))} />
                   </div>
                 </td>
               </motion.tr>

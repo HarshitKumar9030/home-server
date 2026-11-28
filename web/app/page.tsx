@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import { api, AuthError } from "@/components/api";
 import { MotionRoot, Page, Sheet, motion } from "@/components/motion";
+import { Toaster } from "@/components/ui/toast";
+import Notifications from "@/components/Notifications";
 import Login from "@/components/Login";
 import Overview from "@/components/Overview";
 import Assistant from "@/components/Assistant";
@@ -137,7 +139,7 @@ export default function Home() {
   const signOut = () => api("/api/logout", { method: "POST" }).then(() => setAuthed(false));
 
   if (authed === null) return null;
-  if (!authed) return <MotionRoot><Login onDone={() => setAuthed(true)} /></MotionRoot>;
+  if (!authed) return <MotionRoot><Login onDone={() => setAuthed(true)} /><Toaster position="bottom-right" /></MotionRoot>;
 
   const cur = TABS.find((t) => t.id === tab)!;
   const navProps = { tab, go, running, theme, setTheme, signOut };
@@ -151,11 +153,15 @@ export default function Home() {
           <div className="mobile-bar">
             <button className="btn ghost icon" aria-label="Open menu" onClick={() => setSheet(true)}><Menu size={18} /></button>
             <div className="top-title">{cur.label}</div>
-            {running > 0 && <span className="badge" data-tone="accent" style={{ marginLeft: "auto" }}>{running} running</span>}
+            <div style={{ marginLeft: "auto" }} className="row-gap">
+              {running > 0 && <span className="badge" data-tone="accent">{running} running</span>}
+              <Notifications size={32} />
+            </div>
           </div>
           <header className="top">
             <div className="top-title">{cur.label}</div>
             <div className="top-sub">{cur.sub}</div>
+            <div className="top-right"><Notifications size={34} /></div>
           </header>
           <Page id={tab}>
             {tab === "ai" ? <Assistant onAgents={() => go("agents")} /> : (
@@ -178,6 +184,7 @@ export default function Home() {
           </Page>
         </main>
       </div>
+      <Toaster position="bottom-right" />
     </MotionRoot>
   );
 }

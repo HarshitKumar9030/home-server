@@ -2,9 +2,11 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Box, Camera, Code2, Download, ExternalLink, Film, FolderSync, Gamepad2, Home as HomeIcon, KeyRound,
-  Activity, Play, RefreshCw, ScrollText, Shield, Square, SquareTerminal, Trash2, Cloud,
+  Activity, Play, RefreshCw, ScrollText, Shield, Square, SquareTerminal, Cloud,
 } from "lucide-react";
 import { api } from "./api";
+import { toast } from "./ui/toast";
+import { DeleteButton } from "./ui/delete-button";
 import { Modal, motion, AnimatePresence, ARRIVE, Item, item, Stagger } from "./motion";
 
 type Opt = { key: string; label: string; default: string; choices: string[] };
@@ -34,17 +36,27 @@ export default function Apps() {
 
   const run = async (a: App, action: string) => {
     setBusy(a.id + action);
+    const labels: Record<string, [string, string]> = {
+      start: [`Starting ${a.name}…`, `${a.name} is running`], stop: [`Stopping ${a.name}…`, `${a.name} stopped`],
+      update: [`Updating ${a.name}…`, `${a.name} is up to date`], uninstall: [`Removing ${a.name}…`, `${a.name} removed, data kept`],
+    };
     try {
-      const r = await api<string>(`/api/apps/${a.id}/${action}`, { method: "POST" });
-      if (action === "logs") setOut({ title: `${a.name} logs`, text: r });
-    } catch (e) { setOut({ title: `${a.name}: ${action} failed`, text: (e as Error).message }); }
+      if (action === "logs") {
+        const r = await api<string>(`/api/apps/${a.id}/${action}`, { method: "POST" });
+        setOut({ title: `${a.name} logs`, text: r });
+      } else {
+        const [loading, success] = labels[action] ?? [`${action}…`, "Done"];
+        await toast.promise(api<string>(`/api/apps/${a.id}/${action}`, { method: "POST" }), { loading, success, error: (e) => (e as Error).message });
+      }
+    } catch (e) { if (action === "logs") toast.error(`Couldn't load ${a.name} logs`, { description: (e as Error).message }); }
     setBusy(""); load();
   };
   const install = async () => {
     if (!setup) return;
     const a = setup; setSetup(null); setBusy(a.id + "install");
-    try { await api(`/api/apps/${a.id}/install`, { method: "POST", body: JSON.stringify({ options: opts }) }); }
-    catch (e) { setOut({ title: `${a.name}: install failed`, text: (e as Error).message }); }
+    await toast.promise(api(`/api/apps/${a.id}/install`, { method: "POST", body: JSON.stringify({ options: opts }) }), {
+      loading: `Installing ${a.name}…`, success: `${a.name} is running`, error: (e) => `${a.name}: ${(e as Error).message}`,
+    }, { description: "Pulling images can take a few minutes." }).catch(() => {});
     setBusy(""); load();
   };
 
@@ -90,15 +102,14 @@ export default function Apps() {
                 {a.installed && <>
                   <button className="btn ghost icon" title="Logs" onClick={() => run(a, "logs")}><ScrollText size={14} /></button>
                   <button className="btn ghost icon" title="Update" disabled={working} onClick={() => run(a, "update")}><RefreshCw size={14} /></button>
-                  <button className="btn ghost icon" title="Uninstall (keeps data)" disabled={working}
-                    onClick={() => confirm(`Remove ${a.name}'s containers? Its data folder is kept.`) && run(a, "uninstall")}><Trash2 size={14} /></button>
+                  <DeleteButton className="app-delete" title="Uninstall (keeps data)" onConfirm={() => run(a, "uninstall")} />
                 </>}
               </div>
               {a.id === "minecraft" && a.running && (
                 <form className="row-gap" style={{ marginTop: 12, flexWrap: "nowrap" }} onSubmit={async (e) => {
                   e.preventDefault(); if (!mcCmd.trim()) return;
-                  try { const r = await api<string>("/api/apps/minecraft/command", { method: "POST", body: JSON.stringify({ command: mcCmd }) }); setOut({ title: `/${mcCmd}`, text: r || "Done." }); }
-                  catch (er) { setOut({ title: "Command failed", text: (er as Error).message }); }
+                  try { const r = await api<string>("/api/apps/minecraft/command", { method: "POST", body: JSON.stringify({ command: mcCmd }) }); toast.success(`/${mcCmd}`, { description: r.trim() || "Done." }); }
+                  catch (er) { toast.error("Command failed", { description: (er as Error).message }); }
                   setMcCmd("");
                 }}>
                   <SquareTerminal size={14} color="var(--ss-icon)" />

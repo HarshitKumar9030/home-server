@@ -1,7 +1,7 @@
 "use client";
 import { Check, ChevronRight, SquareTerminal, X } from "lucide-react";
 
-export type Step = { kind: "tool" | "text"; name?: string; args?: Record<string, unknown>; result?: Record<string, unknown>; text?: string };
+export type Step = { kind: "tool" | "text" | "status"; name?: string; args?: Record<string, unknown>; result?: Record<string, unknown>; text?: string };
 
 function label(s: Step) {
   const a = s.args ?? {};

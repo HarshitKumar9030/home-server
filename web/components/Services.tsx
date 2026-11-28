@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { RotateCw, Play, Square } from "lucide-react";
 import { api } from "./api";
+import { toast } from "./ui/toast";
 
 type Unit = { unit: string; active: string; sub: string; description: string };
 
@@ -14,9 +15,13 @@ export default function Services() {
   useEffect(() => { load(); }, []);
 
   const act = async (u: string, a: string) => {
-    setMsg(`${a} ${u}…`);
-    try { await api(`/api/services/${encodeURIComponent(u)}/${a}`, { method: "POST" }); setMsg(`${u}: ${a} ok`); load(); }
-    catch (e) { setMsg(`${u}: ${(e as Error).message}`); }
+    const verb = { start: "Starting", stop: "Stopping", restart: "Restarting" }[a] ?? a;
+    await toast.promise(api(`/api/services/${encodeURIComponent(u)}/${a}`, { method: "POST" }), {
+      loading: `${verb} ${u.replace(/\.service$/, "")}…`,
+      success: `${u.replace(/\.service$/, "")}: ${a} done`,
+      error: (e) => `${u.replace(/\.service$/, "")}: ${(e as Error).message}`,
+    }).catch(() => {});
+    load();
   };
 
   const shown = units.filter((u) => u.unit.includes(q) || u.description?.toLowerCase().includes(q.toLowerCase()));

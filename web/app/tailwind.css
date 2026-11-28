@@ -1,0 +1,27 @@
+/* Tailwind for the component library (components/ui). Utilities only: no preflight, so the
+   dashboard's own CSS keeps working. A small scoped reset below stands in for preflight. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@source "../components";
+@source "../app";
+
+/* `dark:` follows the dashboard's theme switch, not the OS */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@theme inline {
+  --font-runde: var(--ss-font);
+}
+
+@layer base {
+  [data-slot], [data-slot] *, [data-slot] *::before, [data-slot] *::after,
+  [data-sonner-toaster] *, [data-sonner-toaster] *::before, [data-sonner-toaster] *::after { box-sizing: border-box; border: 0 solid; }
+  [data-slot] :where(button, input, textarea, select), [data-sonner-toaster] :where(button) {
+    margin: 0; padding: 0; background: transparent; font: inherit; color: inherit; letter-spacing: inherit;
+  }
+  [data-slot] :where(p, ol, ul, h1, h2, h3), [data-sonner-toaster] :where(p) { margin: 0; padding: 0; }
+  [data-slot] :where(ol, ul), :where(ol, ul)[data-slot] { list-style: none; margin: 0; padding: 0; }
+  [data-slot] :where(svg, img), [data-sonner-toaster] :where(svg) { display: block; vertical-align: middle; }
+  [data-slot] :where(a) { color: inherit; text-decoration: inherit; }
+  [data-slot] :where(button) { cursor: pointer; }
+}
