@@ -17,6 +17,7 @@ const PRESETS = [
   { name: "LM Studio", base_url: "http://127.0.0.1:1234/v1", key: false },
   { name: "OpenRouter", base_url: "https://openrouter.ai/api/v1", key: true },
   { name: "OpenAI", base_url: "https://api.openai.com/v1", key: true },
+  { name: "Grok (xAI)", base_url: "https://api.x.ai/v1", key: true },
   { name: "Groq", base_url: "https://api.groq.com/openai/v1", key: true },
   { name: "Anthropic", base_url: "https://api.anthropic.com/v1", key: true },
 ];

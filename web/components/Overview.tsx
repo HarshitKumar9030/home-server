@@ -175,14 +175,14 @@ function Tile({ icon, tone, title, value, unit, sub, ring, onClick, on }: {
   icon: React.ReactNode; title: string; value: string; unit: string; sub: string; ring: number; onClick: () => void; on: boolean;
 }) {
   return (
-    <button className="card" onClick={onClick} style={{ textAlign: "left", border: 0, cursor: "pointer", display: "flex", gap: 12, alignItems: "center", color: "inherit",
+    <button className="card tile-card" onClick={onClick} style={{ textAlign: "left", border: 0, cursor: "pointer", display: "flex", gap: 12, alignItems: "center", color: "inherit",
       boxShadow: on ? "0 0 0 1px var(--ss-ink-5), var(--ss-shadow-card)" : undefined }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="card-title"><span className="ico-tile" style={{ ["--t" as string]: tone }}>{icon}</span>{title}</div>
         <div className="big" style={{ marginTop: 8 }}>{isNaN(Number(value)) ? value : <Num value={Number(value)} decimals={value.includes(".") ? 1 : 0} />}<small>{unit}</small></div>
         <div className="sub" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</div>
       </div>
-      <Ring value={ring} size={48} tone={ring > 90 ? "var(--ss-danger)" : ring > 75 ? "var(--ss-warning)" : tone} />
+      <Ring value={ring} size={48} tone={ring > 90 ? "var(--ss-danger)" : ring > 75 ? "var(--ss-warning)" : `var(--ring-tone, ${tone})`} />
     </button>
   );
 }

@@ -650,3 +650,7 @@ html, body { overflow-x: clip; }
 .ico-tile.sm { width: 18px; height: 18px; }
 .card-title .ico-tile { margin-right: 2px; }
 .prov-form { display: grid; gap: 10px; padding: 12px; margin-bottom: 12px; border-radius: 12px; background: var(--ss-ink-1); }
+/* Pink themes stay calm: icons in the neutral ink, meters in the one accent. */
+:root[data-accent="pink"] .ico-tile { color: var(--ss-icon); }
+:root[data-accent="pink"] .tile-card { --ring-tone: var(--ss-accent); }
+:root[data-accent="pink"] .legend i[style] { filter: saturate(0.6); }
