@@ -27,7 +27,7 @@ if ! grep -q "^\[nas\]" /etc/samba/smb.conf; then
   sudo tee -a /etc/samba/smb.conf >/dev/null <<EOF
 
 [nas]
-   comment = Folioo NAS
+   comment = Home Server NAS
    path = $NAS
    browseable = yes
    read only = no
@@ -47,11 +47,11 @@ sudo systemctl enable --now smbd nmbd
 sudo systemctl enable --now wsdd2 2>/dev/null || true
 
 # Let the dashboard read SMART health and control services without a password prompt.
-sudo tee /etc/sudoers.d/folioo >/dev/null <<EOF
+sudo tee /etc/sudoers.d/home-server >/dev/null <<EOF
 $USER_NAME ALL=(root) NOPASSWD: /usr/sbin/smartctl -H *, /usr/bin/systemctl start *, /usr/bin/systemctl stop *, /usr/bin/systemctl restart *, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff
 EOF
-sudo chmod 440 /etc/sudoers.d/folioo
-sudo visudo -cf /etc/sudoers.d/folioo
+sudo chmod 440 /etc/sudoers.d/home-server
+sudo visudo -cf /etc/sudoers.d/home-server
 
 IP="$(hostname -I | awk '{print $1}')"
 echo

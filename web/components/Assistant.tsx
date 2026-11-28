@@ -48,7 +48,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
             <div className="empty">
               <div style={{ display: "grid", placeItems: "center", marginBottom: 12 }}><ChatIllo /></div>
               <div className="empty-title">What should your server do?</div>
-              <div className="muted">Folioo can inspect, install, fix and automate. Long jobs run as background agents.</div>
+              <div className="muted">The assistant can inspect, install, fix and automate. Long jobs run as background agents.</div>
               <div className="suggest">
                 {SUGGESTIONS.map((s) => <button key={s} className="btn" onClick={() => send(s)}>{s}</button>)}
               </div>
@@ -57,7 +57,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
           {turns.map((t, i) =>
             t.role === "user" ? <motion.div key={i} className="msg-user" initial={{ opacity: 0, y: 10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.3, ease: ARRIVE }} style={{ transformOrigin: "bottom right" }}>{t.text}</motion.div> : (
               <motion.div key={i} className="msg-ai" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: ARRIVE }}>
-                <div className="who"><Bot size={14} /> Folioo</div>
+                <div className="who"><Bot size={14} /> Assistant</div>
                 {t.steps?.map((s, j) => <ToolStep key={j} s={s} />)}
                 {t.steps?.some((s) => s.name === "spawn_agent") && (
                   <button className="btn" style={{ margin: "4px 0 10px", display: "flex" }} onClick={onAgents}><Workflow size={14} /> Open agents</button>
@@ -65,7 +65,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
                 <div style={{ color: t.error ? "var(--ss-danger-text)" : undefined }}>{t.text}</div>
               </motion.div>
             ))}
-          {busy && <div className="msg-ai"><div className="who"><Bot size={14} /> Folioo <span className="thinking"><i /><i /><i /></span></div></div>}
+          {busy && <div className="msg-ai"><div className="who"><Bot size={14} /> Assistant <span className="thinking"><i /><i /><i /></span></div></div>}
           <div ref={end} />
         </div>
       </div>
@@ -73,7 +73,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
         <div className="composer-box">
           <textarea
             rows={1}
-            placeholder="Ask Folioo to check, install or fix something…"
+            placeholder="Ask the assistant to check, install or fix something…"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}

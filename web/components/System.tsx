@@ -43,7 +43,7 @@ export default function System() {
 
       <div className="card">
         <div className="card-head"><div className="card-title"><KeyRound size={14} /> Access</div></div>
-        <div className="faint">Change the dashboard password in <span className="mono">server/.env</span> (FOLIOO_PASSWORD), then restart the folioo service. Put Cloudflare Access in front of a public URL for a second factor.</div>
+        <div className="faint">Change the dashboard password in <span className="mono">server/.env</span> (HS_PASSWORD), then restart the home-server service. Put Cloudflare Access in front of a public URL for a second factor.</div>
       </div>
 
       <div className="card">

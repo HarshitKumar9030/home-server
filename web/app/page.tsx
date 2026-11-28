@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import {
-  Activity, Bot, Boxes, FolderOpen, Gauge, LogOut, Menu, Monitor, Network as NetIcon,
+  Activity, AppWindow, Bot, Boxes, Globe, FolderOpen, Gauge, LogOut, Menu, Monitor, Network as NetIcon,
   ScrollText, Server, Settings2, SquareTerminal, Workflow,
 } from "lucide-react";
 import { api, AuthError } from "@/components/api";
@@ -19,15 +19,18 @@ import Docker from "@/components/Docker";
 import Logs from "@/components/Logs";
 import Network from "@/components/Network";
 import System from "@/components/System";
+import Apps from "@/components/Apps";
 
 // Browser-only, heavy views load on demand so the dashboard paints instantly.
 const Terminal = dynamic(() => import("@/components/Terminal"), { ssr: false });
+const Browser = dynamic(() => import("@/components/Browser"), { ssr: false });
 const Desktop = dynamic(() => import("@/components/Desktop"), { ssr: false });
 
 const TABS = [
   { id: "overview", label: "Overview", icon: Gauge, sub: "Live health and history", group: "" },
-  { id: "ai", label: "Assistant", icon: Bot, sub: "Ask Folioo to check, install or fix things", group: "" },
+  { id: "ai", label: "Assistant", icon: Bot, sub: "Ask the assistant to check, install or fix things", group: "" },
   { id: "agents", label: "Agents", icon: Workflow, sub: "Background jobs run by Gemini", group: "" },
+  { id: "apps", label: "Apps", icon: AppWindow, sub: "Launch Minecraft, Jellyfin and more in one click", group: "Server" },
   { id: "storage", label: "Storage", icon: FolderOpen, sub: "NAS files, shares and disks", group: "Server" },
   { id: "docker", label: "Containers", icon: Boxes, sub: "Docker", group: "Server" },
   { id: "services", label: "Services", icon: Server, sub: "systemd units", group: "Server" },
@@ -35,6 +38,7 @@ const TABS = [
   { id: "logs", label: "Logs", icon: ScrollText, sub: "journald", group: "Server" },
   { id: "network", label: "Network", icon: NetIcon, sub: "Interfaces, tunnels and ports", group: "Server" },
   { id: "terminal", label: "Terminal", icon: SquareTerminal, sub: "A full shell in the browser", group: "Access" },
+  { id: "browser", label: "Browser", icon: Globe, sub: "Remote browsers that keep running", group: "Access" },
   { id: "desktop", label: "Desktop", icon: Monitor, sub: "XFCE over VNC", group: "Access" },
   { id: "system", label: "System", icon: Settings2, sub: "Updates, power and access", group: "Access" },
 ] as const;
@@ -52,14 +56,14 @@ function useTheme() {
   const [theme, setTheme] = useState<Theme>("dark");
   useEffect(() => {
     let t: Theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-    try { const s = localStorage.getItem("folioo-theme") as Theme | null; if (s && THEMES.some((x) => x.id === s)) t = s; } catch {}
+    try { const s = localStorage.getItem("hs-theme") as Theme | null; if (s && THEMES.some((x) => x.id === s)) t = s; } catch {}
     setTheme(t);
   }, []);
   useEffect(() => {
     const el = document.documentElement;
     el.dataset.theme = theme === "dark" || theme === "pink-dark" ? "dark" : "light";
     if (theme.startsWith("pink")) el.dataset.accent = "pink"; else delete el.dataset.accent;
-    try { localStorage.setItem("folioo-theme", theme); } catch {}
+    try { localStorage.setItem("hs-theme", theme); } catch {}
   }, [theme]);
   return [theme, setTheme] as const;
 }
@@ -70,7 +74,7 @@ function Nav({ tab, go, running, theme, setTheme, signOut, pillId }: {
   let lastGroup = "";
   return (
     <>
-      <div className="wordmark">Folioo <span>home server</span></div>
+      <div className="wordmark">Home Server</div>
       {TABS.map((t) => {
         const header = t.group && t.group !== lastGroup ? <div className="nav-group">{t.group}</div> : null;
         lastGroup = t.group;
@@ -98,7 +102,7 @@ function Nav({ tab, go, running, theme, setTheme, signOut, pillId }: {
           ))}
         </div>
         <button className="nav" onClick={signOut}><LogOut size={16} strokeWidth={1.75} /> <span>Sign out</span></button>
-        <div className="powered">Powered by <b>Folioo</b></div>
+        <div className="powered">Powered by <b>Folioo</b><br />Made by <a href="https://harshit.page" target="_blank" rel="noopener">Harshit</a></div>
       </div>
     </>
   );
@@ -112,9 +116,11 @@ export default function Home() {
   const [theme, setTheme] = useTheme();
 
   useEffect(() => {
-    const h = location.hash.slice(1) as Tab;
-    if (TABS.some((t) => t.id === h)) setTab(h);
+    const sync = () => { const h = location.hash.slice(1) as Tab; if (TABS.some((t) => t.id === h)) setTab(h); };
+    sync();
+    addEventListener("hashchange", sync);
     api("/api/stats").then(() => setAuthed(true)).catch((e) => setAuthed(!(e instanceof AuthError)));
+    return () => removeEventListener("hashchange", sync);
   }, []);
 
   useEffect(() => {
@@ -156,6 +162,8 @@ export default function Home() {
               <div className="content">
                 {tab === "overview" && <Overview onAsk={() => go("ai")} go={(t) => go(t as Tab)} />}
                 {tab === "agents" && <Agents />}
+                {tab === "apps" && <Apps />}
+                {tab === "browser" && <Browser />}
                 {tab === "storage" && <Storage />}
                 {tab === "docker" && <Docker />}
                 {tab === "services" && <Services />}

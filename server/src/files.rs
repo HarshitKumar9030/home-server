@@ -1,4 +1,4 @@
-//! NAS: a sandboxed file manager over FOLIOO_NAS_ROOT (default /srv/nas), the same
+//! NAS: a sandboxed file manager over HS_NAS_ROOT (default /srv/nas), the same
 //! folder Samba shares on the LAN. Every path is resolved inside the root.
 
 use crate::AppState;

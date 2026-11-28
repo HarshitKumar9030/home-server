@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Folioo home server installer for Ubuntu Server (run as your normal user, not root).
+# Home Server installer for Ubuntu Server (run as your normal user, not root).
 # Builds the Rust core + Next.js UI, sets up VNC for the XFCE desktop, xrdp, SSH,
 # and installs systemd services. Re-run any time to update.
 set -euo pipefail
@@ -10,6 +10,12 @@ echo "==> System packages"
 sudo apt-get update -y
 sudo apt-get install -y build-essential pkg-config curl git openssh-server xrdp \
   tigervnc-standalone-server tigervnc-common dbus-x11
+
+echo "==> Docker and Chromium (apps and remote browsers)"
+command -v docker >/dev/null || { curl -fsSL https://get.docker.com | sudo sh; sudo usermod -aG docker "$USER_NAME"; }
+command -v chromium >/dev/null || sudo snap install chromium
+# Lets per-user services (remote browsers) keep running with nobody logged in.
+sudo loginctl enable-linger "$USER_NAME"
 
 echo "==> Rust + Node"
 command -v cargo >/dev/null || { curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y; }
@@ -28,14 +34,14 @@ if [ ! -f "$ROOT/server/.env" ]; then
   read -rsp "Dashboard password: " PW; echo
   read -rp "Gemini API key (https://aistudio.google.com/apikey): " KEY
   cat > "$ROOT/server/.env" <<EOF
-FOLIOO_PASSWORD=$PW
-FOLIOO_SECRET=$(openssl rand -hex 32)
+HS_PASSWORD=$PW
+HS_SECRET=$(openssl rand -hex 32)
 GEMINI_API_KEY=$KEY
 GEMINI_MODEL=gemini-3.8-flash
-FOLIOO_BIND=127.0.0.1:8080
-FOLIOO_WEB_DIR=$ROOT/web/out
-FOLIOO_VNC_ADDR=127.0.0.1:5901
-FOLIOO_NAS_ROOT=/srv/nas
+HS_BIND=127.0.0.1:8080
+HS_WEB_DIR=$ROOT/web/out
+HS_VNC_ADDR=127.0.0.1:5901
+HS_NAS_ROOT=/srv/nas
 EOF
   sudo mkdir -p /srv/nas && sudo chown "$USER_NAME:$USER_NAME" /srv/nas
   chmod 600 "$ROOT/server/.env"
@@ -54,9 +60,9 @@ chmod +x "$HOME/.vnc/xstartup"
 echo "startxfce4" > "$HOME/.xsession"
 
 echo "==> systemd services"
-sudo tee /etc/systemd/system/folioo.service >/dev/null <<EOF
+sudo tee /etc/systemd/system/home-server.service >/dev/null <<EOF
 [Unit]
-Description=Folioo home server dashboard
+Description=Home Server dashboard
 After=network-online.target
 Wants=network-online.target
 
@@ -64,8 +70,8 @@ Wants=network-online.target
 User=$USER_NAME
 WorkingDirectory=$ROOT/server
 EnvironmentFile=$ROOT/server/.env
-Environment=SHELL=/bin/bash HOME=$HOME
-ExecStart=$ROOT/server/target/release/folioo-server
+Environment=SHELL=/bin/bash HOME=$HOME XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
+ExecStart=$ROOT/server/target/release/home-server
 Restart=always
 RestartSec=2
 
@@ -73,9 +79,9 @@ RestartSec=2
 WantedBy=multi-user.target
 EOF
 
-sudo tee /etc/systemd/system/folioo-vnc.service >/dev/null <<EOF
+sudo tee /etc/systemd/system/home-server-vnc.service >/dev/null <<EOF
 [Unit]
-Description=Folioo XFCE VNC session (:1)
+Description=Home Server XFCE VNC session (:1)
 After=network.target
 
 [Service]
@@ -91,14 +97,14 @@ WantedBy=multi-user.target
 EOF
 
 sudo systemctl daemon-reload
-sudo systemctl enable --now ssh xrdp folioo-vnc folioo
-sudo systemctl restart folioo
+sudo systemctl enable --now ssh xrdp home-server-vnc home-server
+sudo systemctl restart home-server
 
 # A laptop server should never sleep when the lid closes.
 sudo sed -i 's/^#\?HandleLidSwitch=.*/HandleLidSwitch=ignore/; s/^#\?HandleLidSwitchExternalPower=.*/HandleLidSwitchExternalPower=ignore/' /etc/systemd/logind.conf
 sudo systemctl restart systemd-logind || true
 
 echo
-echo "Folioo is running on http://127.0.0.1:8080 (local only)."
+echo "Home Server is running on http://127.0.0.1:8080 (local only)."
 echo "Next: set up the NAS share with  ./deploy/nas.sh  (optionally ./deploy/nas.sh /dev/sdX1)"
 echo "Then make it reachable everywhere with  ./deploy/tunnel.sh tailscale"

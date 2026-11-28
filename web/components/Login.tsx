@@ -21,7 +21,7 @@ export default function Login({ onDone }: { onDone: () => void }) {
     <div className="login">
       <motion.form className="login-card" onSubmit={submit} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: ARRIVE }}>
         <ServerIllo />
-        <div className="wordmark" style={{ padding: 0 }}>Folioo <span>home server</span></div>
+        <div className="wordmark" style={{ padding: 0 }}>Home Server</div>
         <div>
           <div className="login-title">Sign in to your server</div>
           <div className="muted" style={{ marginTop: 2 }}>Enter the dashboard password you set during install.</div>
@@ -31,7 +31,7 @@ export default function Login({ onDone }: { onDone: () => void }) {
         <button className="btn primary" style={{ height: 36 }} disabled={busy || !pw}>
           {busy ? "Signing in…" : "Continue"}
         </button>
-        <div className="faint" style={{ fontSize: 12, textAlign: "center", marginTop: 8 }}>Powered by Folioo</div>
+        <div className="faint" style={{ fontSize: 12, textAlign: "center", marginTop: 8 }}>Powered by Folioo · Made by <a href="https://harshit.page" target="_blank" rel="noopener">Harshit</a></div>
       </motion.form>
     </div>
   );

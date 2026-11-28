@@ -14,7 +14,7 @@ use rand::RngCore;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-const COOKIE: &str = "folioo_session";
+const COOKIE: &str = "hs_session";
 const TTL_SECS: i64 = 60 * 60 * 24 * 7;
 
 pub fn random_token() -> String {
@@ -61,7 +61,7 @@ pub async fn login(State(s): State<AppState>, jar: CookieJar, Json(body): Json<L
     }
     let cookie = Cookie::build((COOKIE, make_session(&s.config.session_secret)))
         .http_only(true)
-        .secure(std::env::var("FOLIOO_INSECURE_COOKIE").is_err())
+        .secure(std::env::var("HS_INSECURE_COOKIE").is_err())
         .same_site(SameSite::Strict)
         .path("/")
         .max_age(time_dur(TTL_SECS))

@@ -79,7 +79,7 @@ export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: str
           {updates && updates.count > 0 && <button className="badge" data-tone="accent" style={{ border: 0, cursor: "pointer" }} onClick={() => go("system")}>{updates.count} updates</button>}
           {updates?.reboot_required && <span className="badge" data-tone="warn">Reboot required</span>}
           {s.battery && <span className="badge"><BatteryMedium size={13} /> {s.battery.capacity}% {s.battery.status.toLowerCase()}</span>}
-          <button className="btn" onClick={onAsk}><Bot size={14} /> Ask Folioo</button>
+          <button className="btn" onClick={onAsk}><Bot size={14} /> Ask AI</button>
         </div>
       </div>
       </Item>

@@ -1,4 +1,6 @@
 mod agents;
+mod apps;
+mod browsers;
 mod auth;
 mod extra;
 mod files;
@@ -39,19 +41,19 @@ pub struct Config {
 impl Config {
     fn from_env() -> Self {
         let get = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
-        let password = get("FOLIOO_PASSWORD", "");
+        let password = get("HS_PASSWORD", "");
         if password.is_empty() {
-            tracing::warn!("FOLIOO_PASSWORD is not set; refusing all logins until it is");
+            tracing::warn!("HS_PASSWORD is not set; refusing all logins until it is");
         }
         Self {
-            session_secret: get("FOLIOO_SECRET", &auth::random_token()),
+            session_secret: get("HS_SECRET", &auth::random_token()),
             password,
             gemini_key: get("GEMINI_API_KEY", ""),
             gemini_model: get("GEMINI_MODEL", "gemini-3.8-flash"),
-            vnc_addr: get("FOLIOO_VNC_ADDR", "127.0.0.1:5901"),
-            web_dir: get("FOLIOO_WEB_DIR", "../web/out"),
-            nas_root: get("FOLIOO_NAS_ROOT", "/srv/nas"),
-            bind: get("FOLIOO_BIND", "127.0.0.1:8080"),
+            vnc_addr: get("HS_VNC_ADDR", "127.0.0.1:5901"),
+            web_dir: get("HS_WEB_DIR", "../web/out"),
+            nas_root: get("HS_NAS_ROOT", "/srv/nas"),
+            bind: get("HS_BIND", "127.0.0.1:8080"),
         }
     }
 }
@@ -89,6 +91,14 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/network", get(extra::network))
         .route("/api/updates", get(extra::updates))
         .route("/api/power/:action", post(extra::power))
+        .route("/api/apps", get(apps::list))
+        .route("/api/apps/minecraft/command", post(apps::mc_command))
+        .route("/api/apps/:id/install", post(apps::install))
+        .route("/api/apps/:id/:action", post(apps::action))
+        .route("/api/browsers", get(browsers::list).post(browsers::create))
+        .route("/api/browsers/:id", axum::routing::delete(browsers::remove))
+        .route("/api/browsers/:id/start", post(browsers::start))
+        .route("/ws/browser/:id", get(browsers::ws))
         .route("/api/ai/chat", post(gemini::chat))
         .route("/api/agents", get(agents::list).post(agents::spawn))
         .route("/api/agents/:id", get(agents::get).delete(agents::cancel))
@@ -110,7 +120,7 @@ async fn main() -> anyhow::Result<()> {
         .with_state(state);
 
     let addr: SocketAddr = config.bind.parse()?;
-    tracing::info!("Folioo listening on http://{addr}");
+    tracing::info!("Home Server listening on http://{addr}");
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app).await?;
     Ok(())

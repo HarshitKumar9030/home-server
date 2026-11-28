@@ -36,9 +36,9 @@ case "$mode" in
     host="${2:?usage: tunnel.sh cloudflare-named dash.example.com}"
     install_cloudflared
     cloudflared tunnel login
-    cloudflared tunnel create folioo || true
-    cloudflared tunnel route dns folioo "$host"
-    id="$(cloudflared tunnel list | awk '/ folioo /{print $1}')"
+    cloudflared tunnel create home-server || true
+    cloudflared tunnel route dns home-server "$host"
+    id="$(cloudflared tunnel list | awk '/ home-server /{print $1}')"
     mkdir -p "$HOME/.cloudflared"
     cat > "$HOME/.cloudflared/config.yml" <<EOF
 tunnel: $id

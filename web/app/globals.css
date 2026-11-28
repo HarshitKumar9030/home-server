@@ -1,4 +1,4 @@
-/* Folioo look, built on the Stageshow token set (references/looks.md):
+/* Home Server look, built on the Stageshow token set (references/looks.md):
    one warm neutral family, five inks, one blue accent, status colors only for status,
    depth from surface steps on dark, 12px insets, sentence case, one big number per card. */
 
@@ -348,3 +348,23 @@ tr:hover .row-actions { opacity: 1; }
   .card-head .end { margin-left: 0; width: 100%; justify-content: flex-start !important; }
   .hero-num { font-size: 28px; }
 }
+.powered { line-height: 1.6; }
+.powered a, .login-card a { color: var(--ss-text-strong); font-weight: 500; text-decoration: none; }
+.powered a:hover, .login-card a:hover { color: var(--ss-accent-text); }
+
+/* ---------- Apps ---------- */
+.app-card { display: flex; flex-direction: column; }
+.app-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--ss-accent-soft); color: var(--ss-accent-text); flex: none; }
+a.btn { text-decoration: none; }
+
+/* ---------- Remote browser: real chrome, a centered URL pill ---------- */
+.browser-bar { display: flex; align-items: center; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--ss-line); background: var(--ss-chrome); }
+.url-pill { flex: 1; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; margin: 0 6px; border-radius: 99px; background: var(--ss-ink-2); color: var(--ss-icon); min-width: 0; }
+.url-pill input { flex: 1; border: 0; background: none; outline: none; color: var(--ss-text-strong); font-size: 13px; min-width: 0; }
+.url-pill:focus-within { background: var(--ss-surface); box-shadow: 0 0 0 1px var(--ss-accent), 0 0 0 4px var(--ss-accent-soft); }
+.browser-view { background: #fff; outline: none; line-height: 0; }
+.browser-view img { width: 100%; aspect-ratio: 1280 / 800; display: block; cursor: default; user-select: none; background: var(--ss-well); }
+@media (max-width: 760px) {
+  .grid[style*="240px"], .grid[style*="320px"] { grid-template-columns: minmax(0, 1fr) !important; }
+}
+.theme-swatch { box-shadow: 0 0 0 1px var(--ss-ink-5); }

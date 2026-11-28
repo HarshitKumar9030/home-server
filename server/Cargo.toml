@@ -1,8 +1,8 @@
 [package]
-name = "folioo-server"
+name = "home-server"
 version = "0.1.0"
 edition = "2021"
-description = "Folioo home server: fast Rust core for the AI-native dashboard"
+description = "Home Server: fast Rust core for the AI-native dashboard"
 
 [dependencies]
 axum = { version = "0.7", features = ["ws", "macros", "multipart"] }
@@ -14,6 +14,7 @@ sysinfo = "0.30"
 portable-pty = "0.8"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 futures = "0.3"
+tokio-tungstenite = "0.24"
 tokio-util = { version = "0.7", features = ["io"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 anyhow = "1"

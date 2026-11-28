@@ -1,10 +1,10 @@
 # home-server
 
-**Folioo**: an AI-native dashboard for a home server, with a Rust core and a Next.js UI.
-Powered by Folioo.
+**Home Server**: an AI-native dashboard for a home server, with a Rust core and a Next.js UI.
+Powered by Folioo. Made by [Harshit](https://harshit.page).
 
 - **Overview**: live CPU, per-core load, memory, disks, network, temperature, battery
-- **Folioo AI**: chat with Gemini (`gemini-3.8-flash` by default), which can run commands, read and write files and check stats on the server
+- **Assistant**: chat with Gemini (`gemini-3.8-flash` by default), which can run commands, read and write files and check stats on the server
 - **Agents**: Gemini spawns background agents (or you do) for long jobs like "install Jellyfin with Docker", with a live step log and a stop button
 - **Terminal**: a real PTY shell in the browser (xterm.js over WebSocket)
 - **Desktop**: your XFCE session in the browser (noVNC over the same tunnel); native RDP through xrdp
@@ -14,6 +14,8 @@ Powered by Folioo.
 - **Logs**: live journald viewer filtered by unit, level and text
 - **Network**: Wi-Fi signal, interfaces, Tailscale devices, Cloudflare Tunnel status, listening ports
 - **System**: pending apt updates (upgrade via an agent), reboot and shutdown, light and dark themes
+- **Apps**: one-click Docker apps (Minecraft Java and Bedrock with a live console, Jellyfin, Nextcloud, Immich, Vaultwarden, Uptime Kuma, AdGuard Home, Home Assistant, VS Code, qBittorrent, Syncthing); start, stop, update, logs, uninstall that keeps data
+- **Browser**: headless Chromium sessions on the server, streamed into the dashboard; they keep running (downloads, logins) after you close the tab or restart the dashboard, and resume with their profile
 - **Services / Processes**: systemd units with start, stop and restart, plus the top processes
 
 ## Layout
@@ -68,6 +70,6 @@ youruser ALL=(root) NOPASSWD: /usr/bin/systemctl start *, /usr/bin/systemctl sto
 ## Develop
 
 ```bash
-cd server && cp .env.example .env && FOLIOO_INSECURE_COOKIE=1 cargo run
+cd server && cp .env.example .env && HS_INSECURE_COOKIE=1 cargo run
 cd web && npm install && npm run dev   # http://localhost:3000, proxies /api to :8080
 ```
