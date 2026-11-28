@@ -18,7 +18,7 @@ export function ToolStep({ s }: { s: Step }) {
   return (
     <details className="tool">
       <summary>
-        {failed ? <X size={13} color="var(--bad)" /> : <Check size={13} color="var(--ok)" />}
+        {failed ? <X size={13} color="var(--ss-danger)" /> : <Check size={13} color="var(--ss-success)" />}
         <SquareTerminal size={13} />
         <span>{s.name?.replace("_", " ")}</span>
         <code>{label(s)}</code>

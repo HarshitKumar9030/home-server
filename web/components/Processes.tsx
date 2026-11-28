@@ -13,14 +13,14 @@ export default function Processes() {
     return () => clearInterval(t);
   }, []);
   return (
-    <div className="card" style={{ padding: 0 }}>
+    <div className="card card-flush">
       <table>
         <thead><tr><th>PID</th><th>Name</th><th style={{ textAlign: "right" }}>CPU</th><th style={{ textAlign: "right" }}>Memory</th></tr></thead>
         <tbody>
           {ps.map((p) => (
             <tr key={p.pid}>
               <td className="mono faint">{p.pid}</td>
-              <td>{p.name}</td>
+              <td className="strong">{p.name}</td>
               <td style={{ textAlign: "right" }}>{p.cpu.toFixed(1)}%</td>
               <td style={{ textAlign: "right" }} className="muted">{fmtBytes(p.mem)}</td>
             </tr>

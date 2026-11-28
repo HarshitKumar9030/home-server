@@ -18,14 +18,14 @@ export default function Login({ onDone }: { onDone: () => void }) {
   return (
     <div className="login">
       <form className="login-card" onSubmit={submit}>
-        <div className="brand-mark" style={{ width: 36, height: 36, borderRadius: 10 }}><span /></div>
+        <div className="wordmark" style={{ padding: 0 }}>Folioo <span>home server</span></div>
         <div>
-          <h1>Sign in to your server</h1>
-          <div className="muted">Folioo keeps your home server one tab away.</div>
+          <div className="login-title">Sign in to your server</div>
+          <div className="muted" style={{ marginTop: 2 }}>Enter the dashboard password you set during install.</div>
         </div>
         <input className="input" type="password" autoFocus placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} />
         {err && <div className="err">{err}</div>}
-        <button className="btn primary" style={{ height: 38, justifyContent: "center" }} disabled={busy || !pw}>
+        <button className="btn primary" style={{ height: 36 }} disabled={busy || !pw}>
           {busy ? "Signing in…" : "Continue"}
         </button>
         <div className="faint" style={{ fontSize: 12, textAlign: "center", marginTop: 8 }}>Powered by Folioo</div>

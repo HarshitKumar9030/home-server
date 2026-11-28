@@ -32,7 +32,7 @@ export default function Desktop() {
             <div style={{ fontWeight: 600 }}>XFCE desktop</div>
             <div className="faint" style={{ fontSize: 13 }}>{state === "off" ? "Disconnected. Is the VNC service running?" : "Streams over the same secure tunnel as the dashboard."}</div>
           </div>
-          <input className="input" type="password" placeholder="VNC password" style={{ width: 200 }} value={pw} onChange={(e) => setPw(e.target.value)} />
+          <input className="input" type="password" placeholder="VNC password" style={{ width: 200, flex: "none" }} value={pw} onChange={(e) => setPw(e.target.value)} />
           <button className="btn primary" onClick={connect} disabled={state === "connecting"}>{state === "connecting" ? "Connecting…" : "Connect"}</button>
         </div>
       )}

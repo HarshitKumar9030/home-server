@@ -6,7 +6,7 @@ import { Step, ToolStep } from "./Steps";
 
 type Agent = { id: string; name: string; goal: string; status: string; steps: Step[]; result: string | null; started: string };
 
-const dot = (s: string) => (s === "running" ? "run" : s === "done" ? "ok" : s === "failed" ? "bad" : "");
+const tone = (s: string) => (s === "running" ? "run" : s === "done" ? "ok" : s === "failed" ? "bad" : undefined);
 
 export default function Agents() {
   const [list, setList] = useState<Agent[]>([]);
@@ -26,19 +26,19 @@ export default function Agents() {
   const cur = list.find((a) => a.id === open) ?? list[0];
 
   return (
-    <div className="grid" style={{ gridTemplateColumns: "340px 1fr", alignItems: "start" }}>
+    <div className="grid" style={{ gridTemplateColumns: "minmax(0, 320px) minmax(0, 1fr)", alignItems: "start" }}>
       <div className="grid" style={{ gap: 14 }}>
         <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <h3>New agent</h3>
+          <div className="card-title">New agent</div>
           <input className="input" placeholder="Name (optional)" value={name} onChange={(e) => setName(e.target.value)} />
           <textarea className="input" rows={4} placeholder="Goal, e.g. Install Nextcloud with Docker on port 8081 and tell me the admin URL" value={goal} onChange={(e) => setGoal(e.target.value)} />
-          <button className="btn primary" style={{ justifyContent: "center" }} onClick={spawn} disabled={!goal.trim()}><Plus size={14} /> Start agent</button>
+          <button className="btn primary" onClick={spawn} disabled={!goal.trim()}><Plus size={14} /> Start agent</button>
         </div>
         <div className="card" style={{ padding: 6 }}>
           {list.length === 0 && <div className="faint" style={{ padding: 12 }}>No agents yet.</div>}
           {list.map((a) => (
-            <button key={a.id} className={`nav ${cur?.id === a.id ? "on" : ""}`} onClick={() => setOpen(a.id)}>
-              <span className={`dot ${dot(a.status)}`} />
+            <button key={a.id} className="nav" data-active={cur?.id === a.id || undefined} onClick={() => setOpen(a.id)}>
+              <span className="dot" data-tone={tone(a.status)} />
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.name}</span>
               <span className="faint" style={{ marginLeft: "auto", fontSize: 12 }}>{a.steps.length}</span>
             </button>
@@ -48,9 +48,9 @@ export default function Agents() {
       {cur ? (
         <div className="card">
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-            <span className={`dot ${dot(cur.status)}`} />
+            <span className="dot" data-tone={tone(cur.status)} />
             <div style={{ fontWeight: 600 }}>{cur.name}</div>
-            <span className="pill">{cur.status}</span>
+            <span className="badge" data-tone={cur.status === "done" ? "ok" : cur.status === "failed" ? "bad" : cur.status === "running" ? "accent" : undefined}>{cur.status}</span>
             {cur.status === "running" && (
               <button className="btn" style={{ marginLeft: "auto" }} onClick={() => api(`/api/agents/${cur.id}`, { method: "DELETE" }).then(load)}>
                 <Square size={12} /> Stop

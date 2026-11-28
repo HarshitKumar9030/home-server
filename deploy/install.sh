@@ -35,7 +35,9 @@ GEMINI_MODEL=gemini-3.8-flash
 FOLIOO_BIND=127.0.0.1:8080
 FOLIOO_WEB_DIR=$ROOT/web/out
 FOLIOO_VNC_ADDR=127.0.0.1:5901
+FOLIOO_NAS_ROOT=/srv/nas
 EOF
+  sudo mkdir -p /srv/nas && sudo chown "$USER_NAME:$USER_NAME" /srv/nas
   chmod 600 "$ROOT/server/.env"
 fi
 
@@ -98,4 +100,5 @@ sudo systemctl restart systemd-logind || true
 
 echo
 echo "Folioo is running on http://127.0.0.1:8080 (local only)."
-echo "Next: make it reachable everywhere with  ./deploy/tunnel.sh"
+echo "Next: set up the NAS share with  ./deploy/nas.sh  (optionally ./deploy/nas.sh /dev/sdX1)"
+echo "Then make it reachable everywhere with  ./deploy/tunnel.sh tailscale"

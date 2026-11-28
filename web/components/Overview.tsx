@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, BatteryMedium, Bot, Cpu, HardDrive, MemoryStick, Thermometer } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, BatteryMedium, Bot, Cpu, HardDrive, MemoryStick, Thermometer, Wifi } from "lucide-react";
 import { api, fmtBytes, fmtUptime } from "./api";
+import Chart, { Ring } from "./Chart";
 
-type Stats = {
+export type Stats = {
   hostname: string; os: string; kernel: string; uptime: number; load: number[];
   cpu_usage: number; cpu_cores: number[]; cpu_brand: string;
   mem_total: number; mem_used: number; swap_total: number; swap_used: number;
@@ -11,119 +12,159 @@ type Stats = {
   net_rx: number; net_tx: number; temps: { label: string; temp: number }[];
   battery: { capacity: number; status: string } | null;
 };
+type Point = { t: number; cpu: number; mem: number; rx: number; tx: number; temp: number; disk_r: number; disk_w: number };
 
-const level = (p: number) => (p > 90 ? "bad" : p > 75 ? "warn" : "");
+const level = (p: number) => (p > 90 ? "bad" : p > 75 ? "warn" : undefined);
+const RANGES = ["15m", "1h", "6h", "24h"] as const;
 
-function Spark({ data, max = 100 }: { data: number[]; max?: number }) {
-  const w = 300, h = 56;
-  const m = Math.max(max, ...data, 1);
-  const pts = data.map((v, i) => `${(i / Math.max(data.length - 1, 1)) * w},${h - (v / m) * (h - 4) - 2}`).join(" ");
-  return (
-    <svg className="spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
-      <defs><linearGradient id="sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#4f8cff" stopOpacity=".28" /><stop offset="1" stopColor="#4f8cff" stopOpacity="0" /></linearGradient></defs>
-      {data.length > 1 && <polygon points={`0,${h} ${pts} ${w},${h}`} fill="url(#sg)" />}
-      <polyline points={pts} fill="none" stroke="#4f8cff" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
-}
-
-export default function Overview({ onAsk }: { onAsk: () => void }) {
+export default function Overview({ onAsk, go }: { onAsk: () => void; go: (t: string) => void }) {
   const [s, setS] = useState<Stats | null>(null);
-  const [cpuHist, setCpuHist] = useState<number[]>([]);
-  const [net, setNet] = useState({ rx: 0, tx: 0, hist: [] as number[] });
-  const prev = useRef<{ rx: number; tx: number; t: number } | null>(null);
+  const [hist, setHist] = useState<Point[]>([]);
+  const [range, setRange] = useState<(typeof RANGES)[number]>("1h");
+  const [metric, setMetric] = useState<"cpu" | "mem" | "net" | "disk" | "temp">("cpu");
+  const [scrub, setScrub] = useState<number | null>(null);
+  const [updates, setUpdates] = useState<{ count: number; reboot_required: boolean } | null>(null);
 
   useEffect(() => {
-    const tick = async () => {
-      try {
-        const d = await api<Stats>("/api/stats");
-        setS(d);
-        setCpuHist((h) => [...h.slice(-59), d.cpu_usage]);
-        const now = Date.now();
-        if (prev.current) {
-          const dt = (now - prev.current.t) / 1000;
-          const rx = Math.max(0, (d.net_rx - prev.current.rx) / dt), tx = Math.max(0, (d.net_tx - prev.current.tx) / dt);
-          setNet((n) => ({ rx, tx, hist: [...n.hist.slice(-59), (rx + tx) / 1024] }));
-        }
-        prev.current = { rx: d.net_rx, tx: d.net_tx, t: now };
-      } catch {}
-    };
+    const tick = () => api<Stats>("/api/stats").then(setS).catch(() => {});
     tick();
     const t = setInterval(tick, 2000);
+    api<{ count: number; reboot_required: boolean }>("/api/updates").then(setUpdates).catch(() => {});
     return () => clearInterval(t);
   }, []);
 
-  if (!s) return <div className="faint">Connecting to server…</div>;
+  useEffect(() => {
+    const load = () => api<Point[]>(`/api/history?range=${range}`).then(setHist).catch(() => {});
+    load();
+    const t = setInterval(load, 5000);
+    return () => clearInterval(t);
+  }, [range]);
+
+  const times = hist.map((p) => p.t);
+  const chart = useMemo(() => {
+    const C = { a: "var(--ss-accent)", b: "#14b8a6" };
+    switch (metric) {
+      case "cpu": return { series: [{ key: "cpu", label: "CPU", color: C.a, values: hist.map((p) => p.cpu) }], max: 100, fmt: (v: number) => `${v.toFixed(0)}%` };
+      case "mem": return { series: [{ key: "mem", label: "Memory", color: C.a, values: hist.map((p) => p.mem) }], max: 100, fmt: (v: number) => `${v.toFixed(0)}%` };
+      case "temp": return { series: [{ key: "temp", label: "Temp", color: "var(--ss-warning)", values: hist.map((p) => p.temp) }], max: undefined, fmt: (v: number) => `${v.toFixed(0)}°C` };
+      case "net": return { series: [
+        { key: "rx", label: "Download", color: C.a, values: hist.map((p) => p.rx) },
+        { key: "tx", label: "Upload", color: C.b, values: hist.map((p) => p.tx) }], max: undefined, fmt: (v: number) => `${fmtBytes(v)}/s` };
+      case "disk": return { series: [
+        { key: "r", label: "Read", color: C.a, values: hist.map((p) => p.disk_r) },
+        { key: "w", label: "Write", color: C.b, values: hist.map((p) => p.disk_w) }], max: undefined, fmt: (v: number) => `${fmtBytes(v)}/s` };
+    }
+  }, [hist, metric]);
+
+  if (!s) return <div className="faint">Connecting to your server…</div>;
+
   const memP = (s.mem_used / s.mem_total) * 100;
   const root = s.disks.find((d) => d.mount === "/") ?? s.disks[0];
   const diskP = root ? ((root.total - root.free) / root.total) * 100 : 0;
   const hot = s.temps.reduce((m, t) => Math.max(m, t.temp || 0), 0);
+  const last = hist[hist.length - 1];
+  const i = scrub ?? hist.length - 1;
+  const headline = chart.series.map((x) => chart.fmt(x.values[i] ?? 0)).join("  ·  ");
 
   return (
-    <div className="grid" style={{ gap: 14 }}>
-      <div className="card" style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-        <span className="dot ok" />
-        <div>
-          <div style={{ fontWeight: 600 }}>{s.hostname}</div>
-          <div className="faint" style={{ fontSize: 13 }}>{s.os} · kernel {s.kernel} · up {fmtUptime(s.uptime)}</div>
-        </div>
-        <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <span className="pill mono">load {s.load.map((l) => l.toFixed(2)).join(" ")}</span>
-          {s.battery && <span className="pill"><BatteryMedium size={13} /> {s.battery.capacity}% · {s.battery.status}</span>}
+    <div className="stack">
+      {/* Identity strip: one line, status said once */}
+      <div className="card row-gap" style={{ padding: "12px 16px" }}>
+        <span className="dot" data-tone="ok" />
+        <span className="strong">{s.hostname}</span>
+        <span className="faint">{s.os} · up {fmtUptime(s.uptime)}</span>
+        <div style={{ marginLeft: "auto" }} className="row-gap">
+          {updates && updates.count > 0 && <button className="badge" data-tone="accent" style={{ border: 0, cursor: "pointer" }} onClick={() => go("system")}>{updates.count} updates</button>}
+          {updates?.reboot_required && <span className="badge" data-tone="warn">Reboot required</span>}
+          {s.battery && <span className="badge"><BatteryMedium size={13} /> {s.battery.capacity}% {s.battery.status.toLowerCase()}</span>}
           <button className="btn" onClick={onAsk}><Bot size={14} /> Ask Folioo</button>
         </div>
       </div>
 
       <div className="grid g4">
-        <div className="card">
-          <h3><Cpu size={13} /> CPU</h3>
-          <div className="big">{s.cpu_usage.toFixed(0)}<small>%</small></div>
-          <div className="faint" style={{ fontSize: 12 }}>{s.cpu_brand.replace(/\(R\)|\(TM\)|CPU/g, "").trim()}</div>
-          <Spark data={cpuHist} />
-        </div>
-        <div className="card">
-          <h3><MemoryStick size={13} /> Memory</h3>
-          <div className="big">{fmtBytes(s.mem_used).split(" ")[0]}<small>{fmtBytes(s.mem_used).split(" ")[1]} / {fmtBytes(s.mem_total)}</small></div>
-          <div className="meter"><i className={level(memP)} style={{ width: `${memP}%` }} /></div>
-          <div className="faint" style={{ fontSize: 12, marginTop: 10 }}>Swap {fmtBytes(s.swap_used)} / {fmtBytes(s.swap_total)}</div>
-        </div>
-        <div className="card">
-          <h3><HardDrive size={13} /> Disk {root?.mount}</h3>
-          <div className="big">{diskP.toFixed(0)}<small>% used</small></div>
-          <div className="meter"><i className={level(diskP)} style={{ width: `${diskP}%` }} /></div>
-          <div className="faint" style={{ fontSize: 12, marginTop: 10 }}>{root && `${fmtBytes(root.free)} free of ${fmtBytes(root.total)}`}</div>
-        </div>
-        <div className="card">
-          <h3><Thermometer size={13} /> Network</h3>
-          <div style={{ display: "flex", gap: 16 }}>
-            <div><div className="faint" style={{ fontSize: 12 }}><ArrowDown size={11} /> in</div><div style={{ fontWeight: 600 }}>{fmtBytes(net.rx)}/s</div></div>
-            <div><div className="faint" style={{ fontSize: 12 }}><ArrowUp size={11} /> out</div><div style={{ fontWeight: 600 }}>{fmtBytes(net.tx)}/s</div></div>
-            {hot > 0 && <div style={{ marginLeft: "auto" }}><div className="faint" style={{ fontSize: 12 }}>temp</div><div style={{ fontWeight: 600, color: hot > 85 ? "var(--bad)" : undefined }}>{hot.toFixed(0)}°</div></div>}
-          </div>
-          <Spark data={net.hist} max={1} />
-        </div>
+        <Tile icon={<Cpu size={14} />} title="CPU" value={s.cpu_usage.toFixed(0)} unit="%" ring={s.cpu_usage}
+          sub={`Load ${s.load[0].toFixed(2)} · ${s.cpu_cores.length} threads`} onClick={() => setMetric("cpu")} on={metric === "cpu"} />
+        <Tile icon={<MemoryStick size={14} />} title="Memory" value={fmtBytes(s.mem_used).split(" ")[0]} unit={`${fmtBytes(s.mem_used).split(" ")[1]} of ${fmtBytes(s.mem_total)}`} ring={memP}
+          sub={`Swap ${fmtBytes(s.swap_used)}`} onClick={() => setMetric("mem")} on={metric === "mem"} />
+        <Tile icon={<HardDrive size={14} />} title="System disk" value={diskP.toFixed(0)} unit="% used" ring={diskP}
+          sub={root ? `${fmtBytes(root.free)} free` : ""} onClick={() => setMetric("disk")} on={metric === "disk"} />
+        <Tile icon={<Wifi size={14} />} title="Network" value={last ? fmtBytes(last.rx + last.tx).split(" ")[0] : "0"} unit={`${last ? fmtBytes(last.rx + last.tx).split(" ")[1] : "B"}/s`}
+          ring={last ? (Math.max(last.rx, last.tx) / 12_500_000) * 100 : 0}
+          sub={last ? `↓ ${fmtBytes(last.rx)}/s  ↑ ${fmtBytes(last.tx)}/s` : "Measuring…"} onClick={() => setMetric("net")} on={metric === "net"} />
       </div>
 
-      <div className="grid g2">
+      <div className="card">
+        <div className="card-head">
+          <div>
+            <div className="card-title">{chart.series.map((x) => x.label).join(" and ")}</div>
+            <div className="big hero-num" style={{ marginTop: 4 }}>{headline}</div>
+          </div>
+          <div className="end" style={{ alignSelf: "flex-start", flexWrap: "wrap", justifyContent: "flex-end" }}>
+            <div className="seg">
+              {(["cpu", "mem", "net", "disk", "temp"] as const).map((m) => (
+                <button key={m} data-on={metric === m || undefined} onClick={() => setMetric(m)}>
+                  {{ cpu: "CPU", mem: "Memory", net: "Network", disk: "Disk I/O", temp: "Temp" }[m]}
+                </button>
+              ))}
+            </div>
+            <div className="seg">
+              {RANGES.map((r) => <button key={r} data-on={range === r || undefined} onClick={() => setRange(r)}>{r}</button>)}
+            </div>
+          </div>
+        </div>
+        {chart.series.length > 1 && (
+          <div className="legend" style={{ marginBottom: 8 }}>
+            {chart.series.map((x) => <span key={x.key}><i style={{ background: x.color }} />{x.label}</span>)}
+          </div>
+        )}
+        <Chart series={chart.series} times={times} max={chart.max} format={chart.fmt} height={190} onScrub={setScrub} />
+      </div>
+
+      <div className="grid g-main">
         <div className="card">
-          <h3>Cores</h3>
-          <div className="cores" style={{ gridTemplateColumns: `repeat(${s.cpu_cores.length}, 1fr)` }}>
-            {s.cpu_cores.map((c, i) => <i key={i} title={`core ${i}: ${c.toFixed(0)}%`}><b style={{ height: `${c}%` }} /></i>)}
+          <div className="card-head"><div className="card-title"><Cpu size={14} /> Per-thread load</div><div className="end faint" style={{ fontSize: 12 }}>{s.cpu_brand.replace(/\(R\)|\(TM\)|CPU|@.*$/g, "").trim()}</div></div>
+          <div className="cores" style={{ gridTemplateColumns: `repeat(${s.cpu_cores.length}, minmax(0, 1fr))` }}>
+            {s.cpu_cores.map((c, k) => <div key={k} title={`Thread ${k}: ${c.toFixed(0)}%`}><i style={{ height: `${c}%` }} /></div>)}
+          </div>
+          <div className="row-gap" style={{ marginTop: 14, gap: 18 }}>
+            <span className="faint">Load average</span>
+            {["1m", "5m", "15m"].map((l, k) => <span key={l}><span className="strong">{s.load[k].toFixed(2)}</span> <span className="faint">{l}</span></span>)}
+            {hot > 0 && <span style={{ marginLeft: "auto" }} className="row-gap"><Thermometer size={14} color="var(--ss-icon)" /><span className="strong" style={{ color: hot > 85 ? "var(--ss-danger-text)" : undefined }}>{hot.toFixed(0)}°C</span></span>}
           </div>
         </div>
         <div className="card">
-          <h3>Volumes</h3>
-          {s.disks.map((d) => {
+          <div className="card-head"><div className="card-title"><HardDrive size={14} /> Volumes</div><button className="btn ghost end" style={{ height: 26 }} onClick={() => go("storage")}>Open storage</button></div>
+          {s.disks.slice(0, 5).map((d) => {
             const p = ((d.total - d.free) / d.total) * 100;
             return (
-              <div key={d.mount} style={{ marginBottom: 10 }}>
-                <div style={{ display: "flex", fontSize: 13 }}><span className="mono">{d.mount}</span><span className="faint" style={{ marginLeft: "auto" }}>{fmtBytes(d.total - d.free)} / {fmtBytes(d.total)}</span></div>
-                <div className="meter" style={{ marginTop: 6 }}><i className={level(p)} style={{ width: `${p}%` }} /></div>
+              <div key={d.mount} style={{ marginBottom: 12 }}>
+                <div className="row-gap" style={{ fontSize: 13 }}>
+                  <span className="strong">{d.mount === "/" ? "System" : d.mount}</span>
+                  <span className="faint" style={{ marginLeft: "auto" }}>{fmtBytes(d.total - d.free)} of {fmtBytes(d.total)}</span>
+                </div>
+                <div className="meter" style={{ marginTop: 6 }}><i data-level={level(p)} style={{ width: `${p}%` }} /></div>
               </div>
             );
           })}
+          <div className="row-gap faint" style={{ fontSize: 12 }}><ArrowDown size={12} /> {fmtBytes(s.net_rx)} received <ArrowUp size={12} style={{ marginLeft: 8 }} /> {fmtBytes(s.net_tx)} sent since boot</div>
         </div>
       </div>
     </div>
+  );
+}
+
+function Tile({ icon, title, value, unit, sub, ring, onClick, on }: {
+  icon: React.ReactNode; title: string; value: string; unit: string; sub: string; ring: number; onClick: () => void; on: boolean;
+}) {
+  return (
+    <button className="card" onClick={onClick} style={{ textAlign: "left", border: 0, cursor: "pointer", display: "flex", gap: 12, alignItems: "center", color: "inherit",
+      boxShadow: on ? "0 0 0 1px var(--ss-ink-5), var(--ss-shadow-card)" : undefined }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="card-title">{icon} {title}</div>
+        <div className="big" style={{ marginTop: 8 }}>{value}<small>{unit}</small></div>
+        <div className="sub" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</div>
+      </div>
+      <Ring value={ring} size={48} />
+    </button>
   );
 }

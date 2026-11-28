@@ -8,6 +8,12 @@ Powered by Folioo.
 - **Agents**: Gemini spawns background agents (or you do) for long jobs like "install Jellyfin with Docker", with a live step log and a stop button
 - **Terminal**: a real PTY shell in the browser (xterm.js over WebSocket)
 - **Desktop**: your XFCE session in the browser (noVNC over the same tunnel); native RDP through xrdp
+- **Storage (NAS)**: file manager over `/srv/nas` with drag-and-drop upload, download, rename and a recoverable trash; Samba shares for every device on your network; drive list with SMART health
+- **History graphs**: CPU, memory, network, disk I/O and temperature sampled every 5 s, kept for 24 h, with a scrubbable chart
+- **Containers**: Docker containers with state, ports, CPU and memory, start/stop/restart and logs
+- **Logs**: live journald viewer filtered by unit, level and text
+- **Network**: Wi-Fi signal, interfaces, Tailscale devices, Cloudflare Tunnel status, listening ports
+- **System**: pending apt updates (upgrade via an agent), reboot and shutdown, light and dark themes
 - **Services / Processes**: systemd units with start, stop and restart, plus the top processes
 
 ## Layout
@@ -27,6 +33,14 @@ git clone https://github.com/HarshitKumar9030/home-server.git && cd home-server
 
 It asks for a dashboard password, a Gemini API key and a VNC password. The dashboard listens on `127.0.0.1:8080` only.
 
+Then set up the NAS. With no argument it shares `/srv/nas`; give it a partition to mount an extra drive there (by UUID, survives reboots):
+
+```bash
+./deploy/nas.sh            # or: ./deploy/nas.sh /dev/sdb1
+```
+
+It installs Samba and smartmontools, creates the `nas` share, and adds a narrow sudoers rule so the dashboard can read SMART health, restart services and reboot.
+
 ## Reach it from anywhere (no static IP, no port forwarding)
 
 The Airtel router sits behind CGNAT, so nothing inbound works. Both options connect outbound:
@@ -38,6 +52,10 @@ The Airtel router sits behind CGNAT, so nothing inbound works. Both options conn
 | Cloudflare named | `./deploy/tunnel.sh cloudflare-named dash.yourdomain.com` | A stable public URL (needs a domain on Cloudflare) |
 
 The terminal and desktop work in the browser through any of these. Use both: Tailscale for SSH and RDP, Cloudflare for the dashboard on devices that don't have Tailscale.
+
+## Design
+
+The UI follows the Stageshow design language: one warm neutral family, five inks and a single blue accent, status colors only for status, depth from surface steps on dark, 12px insets, sentence case, and one big number per card. The overview chart scrubs like the chart-scrub example: a hairline and dot follow the pointer and the headline value follows the point under it.
 
 ## Security
 
