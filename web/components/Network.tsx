@@ -5,6 +5,7 @@ import { api } from "./api";
 import { Ring } from "./Chart";
 import { BrandIcon, CardSkeleton, Chip, CopyChip, RowsSkeleton, Tooltip } from "./ui/kit";
 import { Item, item, Stagger } from "./motion";
+import PublicAddress from "./PublicAddress";
 
 type N = {
   interfaces: { name: string; state: string; mac: string; addrs: string[] | null }[];
@@ -37,6 +38,7 @@ export default function Network() {
 
   return (
     <Stagger className="stack">
+      <Item variants={item}><PublicAddress /></Item>
       <Item variants={item} className="grid g3">
         <div className="card">
           <div className="card-head"><div className="card-title"><Wifi size={14} /> Wi-Fi</div>

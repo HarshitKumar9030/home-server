@@ -98,7 +98,7 @@ EOF
 
 # Narrow passwordless sudo for the dashboard: SMART health, service controls, power.
 sudo tee /etc/sudoers.d/home-server >/dev/null <<EOF
-$USER_NAME ALL=(root) NOPASSWD: /usr/sbin/smartctl -H *, /usr/bin/systemctl start *, /usr/bin/systemctl stop *, /usr/bin/systemctl restart *, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /usr/sbin/shutdown
+$USER_NAME ALL=(root) NOPASSWD: /usr/sbin/smartctl -H *, /usr/bin/systemctl start *, /usr/bin/systemctl stop *, /usr/bin/systemctl restart *, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /usr/sbin/shutdown, /usr/bin/cloudflared service install *, /usr/bin/cloudflared service uninstall, /usr/bin/tailscale funnel *, /usr/bin/tailscale serve *
 EOF
 sudo chmod 440 /etc/sudoers.d/home-server
 sudo visudo -cf /etc/sudoers.d/home-server

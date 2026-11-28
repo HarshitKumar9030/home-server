@@ -3,8 +3,10 @@
 # Airtel CGNAT). Both options make OUTBOUND connections only.
 #
 #   ./deploy/tunnel.sh tailscale      private mesh: native SSH + RDP + dashboard from your devices
-#   ./deploy/tunnel.sh cloudflare     public HTTPS URL for the dashboard (quick tunnel, random URL)
-#   ./deploy/tunnel.sh cloudflare-named <hostname>   stable URL on your own Cloudflare domain
+#   ./deploy/tunnel.sh funnel         fixed public URL with no domain: https://<machine>.<tailnet>.ts.net
+#   ./deploy/tunnel.sh cloudflare-token <TOKEN> [domain]   your own domain, token from Cloudflare Zero Trust
+#   ./deploy/tunnel.sh cloudflare-named <hostname>   your own domain, set up from the terminal (browser login)
+#   ./deploy/tunnel.sh cloudflare     temporary test URL only: it changes on every restart
 set -euo pipefail
 mode="${1:-}"
 
@@ -27,7 +29,28 @@ case "$mode" in
     echo "RDP:  $(tailscale ip -4 | head -1):3389 in Microsoft Remote Desktop"
     tailscale serve status
     ;;
+  funnel)
+    command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh
+    sudo tailscale up --ssh
+    sudo tailscale funnel --bg 8080
+    echo "Public, fixed URL: https://$(tailscale status --json | python3 -c 'import sys,json;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')"
+    echo "If Funnel is refused, enable it once for your tailnet at https://login.tailscale.com/admin/acls (nodeAttrs: funnel)."
+    ;;
+  cloudflare-token)
+    token="${2:?usage: tunnel.sh cloudflare-token <TOKEN> [dash.example.com]}"
+    install_cloudflared
+    sudo cloudflared service uninstall 2>/dev/null || true
+    sudo cloudflared service install "$token"
+    if [ -n "${3:-}" ]; then
+      env="$(dirname "$0")/../server/.env"
+      grep -q '^HS_PUBLIC_URL=' "$env" 2>/dev/null && sed -i "s|^HS_PUBLIC_URL=.*|HS_PUBLIC_URL=https://$3|" "$env" || echo "HS_PUBLIC_URL=https://$3" >> "$env"
+      sudo systemctl restart home-server || true
+    fi
+    echo "Tunnel installed as a service. In Cloudflare, give it a Public Hostname pointing to http://localhost:8080."
+    echo "Dashboard: https://${3:-<your hostname>}  (stays the same across reboots)"
+    ;;
   cloudflare)
+    echo "Note: this quick tunnel gets a NEW random URL every time. For a fixed one use 'funnel' or 'cloudflare-token'."
     install_cloudflared
     echo "Starting a quick tunnel (URL changes on restart; use cloudflare-named for a fixed one)..."
     cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8080
@@ -49,6 +72,9 @@ ingress:
   - service: http_status:404
 EOF
     sudo cloudflared --config "$HOME/.cloudflared/config.yml" service install
+    env="$(dirname "$0")/../server/.env"
+    grep -q '^HS_PUBLIC_URL=' "$env" 2>/dev/null && sed -i "s|^HS_PUBLIC_URL=.*|HS_PUBLIC_URL=https://$host|" "$env" || echo "HS_PUBLIC_URL=https://$host" >> "$env"
+    sudo systemctl restart home-server || true
     echo "Dashboard: https://$host"
     ;;
   *)

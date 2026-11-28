@@ -55,8 +55,12 @@ The Airtel router sits behind CGNAT, so nothing inbound works. Both options conn
 | | Command | Gives you |
 |---|---|---|
 | Tailscale (recommended) | `./deploy/tunnel.sh tailscale` | Private HTTPS dashboard, native **SSH** and **RDP** from your own devices |
-| Cloudflare quick | `./deploy/tunnel.sh cloudflare` | A public `*.trycloudflare.com` URL, random on every restart |
-| Cloudflare named | `./deploy/tunnel.sh cloudflare-named dash.yourdomain.com` | A stable public URL (needs a domain on Cloudflare) |
+| **Your own domain** | `./deploy/tunnel.sh cloudflare-token <TOKEN> dash.yourdomain.com` | A fixed public URL on your domain. Or paste the token in **Network → Your address** |
+| Free fixed URL, no domain | `./deploy/tunnel.sh funnel` | A permanent `https://<machine>.<tailnet>.ts.net` via Tailscale Funnel |
+| Your domain, terminal setup | `./deploy/tunnel.sh cloudflare-named dash.yourdomain.com` | Same as the token route, set up with a browser login |
+| Quick test only | `./deploy/tunnel.sh cloudflare` | A random `*.trycloudflare.com` URL that changes every restart |
+
+For the token route: in Cloudflare Zero Trust create a tunnel, add a public hostname pointing to `http://localhost:8080`, and copy the token. cloudflared runs as a service, so the address survives reboots.
 
 The terminal and desktop work in the browser through any of these. Use both: Tailscale for SSH and RDP, Cloudflare for the dashboard on devices that don't have Tailscale.
 

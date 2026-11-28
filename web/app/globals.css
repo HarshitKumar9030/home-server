@@ -654,3 +654,8 @@ html, body { overflow-x: clip; }
 :root[data-accent="pink"] .ico-tile { color: var(--ss-icon); }
 :root[data-accent="pink"] .tile-card { --ring-tone: var(--ss-accent); }
 :root[data-accent="pink"] .legend i[style] { filter: saturate(0.6); }
+.addr-link { display: inline-flex; align-items: center; gap: 6px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--ss-text-strong); text-decoration: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.addr-link:hover { color: var(--ss-accent-text); }
+.addr-form { display: grid; gap: 10px; margin-top: 12px; }
+.addr-steps { margin: 0; padding-left: 18px; color: var(--ss-text); font-size: 13px; line-height: 1.6; }
+.addr-steps b { color: var(--ss-text-strong); font-weight: 600; }
