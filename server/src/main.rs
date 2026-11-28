@@ -1,5 +1,8 @@
 mod agents;
 mod auth;
+mod extra;
+mod files;
+mod history;
 mod gemini;
 mod stats;
 mod terminal;
@@ -19,6 +22,7 @@ pub struct AppState {
     pub config: Arc<Config>,
     pub agents: agents::Registry,
     pub sys: Arc<tokio::sync::Mutex<sysinfo::System>>,
+    pub history: history::Shared,
 }
 
 pub struct Config {
@@ -28,6 +32,7 @@ pub struct Config {
     pub gemini_model: String,
     pub vnc_addr: String,
     pub web_dir: String,
+    pub nas_root: String,
     pub bind: String,
 }
 
@@ -45,6 +50,7 @@ impl Config {
             gemini_model: get("GEMINI_MODEL", "gemini-3.8-flash"),
             vnc_addr: get("FOLIOO_VNC_ADDR", "127.0.0.1:5901"),
             web_dir: get("FOLIOO_WEB_DIR", "../web/out"),
+            nas_root: get("FOLIOO_NAS_ROOT", "/srv/nas"),
             bind: get("FOLIOO_BIND", "127.0.0.1:8080"),
         }
     }
@@ -62,13 +68,27 @@ async fn main() -> anyhow::Result<()> {
         config: config.clone(),
         agents: agents::Registry::default(),
         sys: Arc::new(tokio::sync::Mutex::new(sysinfo::System::new_all())),
+        history: Default::default(),
     };
+    history::spawn(state.clone());
 
     let protected = Router::new()
         .route("/api/stats", get(stats::stats))
         .route("/api/processes", get(stats::processes))
         .route("/api/services", get(stats::services))
         .route("/api/services/:name/:action", post(stats::service_action))
+        .route("/api/history", get(history::get))
+        .route("/api/nas", get(files::nas))
+        .route("/api/files", get(files::list).post(files::op))
+        .route("/api/files/download", get(files::download))
+        .route("/api/files/upload", post(files::upload).layer(axum::extract::DefaultBodyLimit::disable()))
+        .route("/api/docker", get(extra::containers))
+        .route("/api/docker/:id/logs", get(extra::container_logs))
+        .route("/api/docker/:id/:action", post(extra::container_action))
+        .route("/api/logs", get(extra::logs))
+        .route("/api/network", get(extra::network))
+        .route("/api/updates", get(extra::updates))
+        .route("/api/power/:action", post(extra::power))
         .route("/api/ai/chat", post(gemini::chat))
         .route("/api/agents", get(agents::list).post(agents::spawn))
         .route("/api/agents/:id", get(agents::get).delete(agents::cancel))

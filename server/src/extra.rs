@@ -1,0 +1,133 @@
+//! Integrations: Docker, journald logs, network/tunnels, updates, power.
+
+use axum::{
+    extract::{Path, Query},
+    http::StatusCode,
+    Json,
+};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+type ApiErr = (StatusCode, String);
+
+/// Runs a command and returns stdout ("" on failure). Never goes through a shell.
+pub async fn sh(cmd: &str, args: &[&str]) -> String {
+    tokio::process::Command::new(cmd).args(args).output().await
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
+}
+
+async fn run_ok(cmd: &str, args: &[&str]) -> Result<String, ApiErr> {
+    let o = tokio::process::Command::new(cmd).args(args).output().await
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    if o.status.success() { Ok(String::from_utf8_lossy(&o.stdout).into()) }
+    else { Err((StatusCode::INTERNAL_SERVER_ERROR, String::from_utf8_lossy(&o.stderr).trim().to_string())) }
+}
+
+fn safe_name(s: &str) -> Result<(), ApiErr> {
+    if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.@:".contains(c)) { Ok(()) }
+    else { Err((StatusCode::BAD_REQUEST, "bad name".into())) }
+}
+
+// ---------- Docker ----------
+
+pub async fn containers() -> Json<Value> {
+    let ps = sh("docker", &["ps", "-a", "--format", "{{json .}}"]).await;
+    let stats = sh("docker", &["stats", "--no-stream", "--format", "{{json .}}"]).await;
+    let stats: Vec<Value> = stats.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    let list: Vec<Value> = ps.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).map(|c| {
+        let st = stats.iter().find(|s| s["ID"].as_str().map(|id| c["ID"].as_str().unwrap_or("").starts_with(id)).unwrap_or(false));
+        json!({
+            "id": c["ID"], "name": c["Names"], "image": c["Image"], "state": c["State"],
+            "status": c["Status"], "ports": c["Ports"],
+            "cpu": st.map(|s| s["CPUPerc"].clone()), "mem": st.map(|s| s["MemUsage"].clone()),
+        })
+    }).collect();
+    let installed = !sh("which", &["docker"]).await.trim().is_empty();
+    Json(json!({ "installed": installed, "containers": list }))
+}
+
+pub async fn container_action(Path((id, action)): Path<(String, String)>) -> Result<&'static str, ApiErr> {
+    safe_name(&id)?;
+    if !["start", "stop", "restart"].contains(&action.as_str()) { return Err((StatusCode::BAD_REQUEST, "bad action".into())); }
+    run_ok("docker", &[&action, &id]).await.map(|_| "ok")
+}
+
+pub async fn container_logs(Path(id): Path<String>) -> Result<String, ApiErr> {
+    safe_name(&id)?;
+    let o = tokio::process::Command::new("docker").args(["logs", "--tail", "300", &id]).output().await
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+}
+
+// ---------- Logs ----------
+
+#[derive(Deserialize)]
+pub struct LogQ { unit: Option<String>, #[serde(default)] priority: Option<String>, lines: Option<u32> }
+
+pub async fn logs(Query(q): Query<LogQ>) -> Result<Json<Vec<Value>>, ApiErr> {
+    let n = q.lines.unwrap_or(200).min(2000).to_string();
+    let mut args = vec!["--no-pager", "-o", "json", "-n", &n];
+    if let Some(u) = q.unit.as_deref().filter(|u| !u.is_empty()) { safe_name(u)?; args.extend(["-u", u]); }
+    if let Some(p) = q.priority.as_deref().filter(|p| !p.is_empty()) {
+        if !["0", "1", "2", "3", "4", "5", "6", "7"].contains(&p) { return Err((StatusCode::BAD_REQUEST, "bad priority".into())); }
+        args.extend(["-p", p]);
+    }
+    let out = sh("journalctl", &args).await;
+    let v = out.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).map(|e| json!({
+        "t": e["__REALTIME_TIMESTAMP"].as_str().and_then(|s| s.parse::<i64>().ok()).map(|us| us / 1000),
+        "unit": e["_SYSTEMD_UNIT"].as_str().or(e["SYSLOG_IDENTIFIER"].as_str()),
+        "prio": e["PRIORITY"].as_str().and_then(|s| s.parse::<u8>().ok()),
+        "msg": e["MESSAGE"].as_str().unwrap_or(""),
+    })).collect();
+    Ok(Json(v))
+}
+
+// ---------- Network ----------
+
+pub async fn network() -> Json<Value> {
+    let addrs: Value = serde_json::from_str(&sh("ip", &["-j", "addr"]).await).unwrap_or_default();
+    let ifaces: Vec<Value> = addrs.as_array().cloned().unwrap_or_default().into_iter()
+        .filter(|i| i["ifname"] != "lo")
+        .map(|i| json!({
+            "name": i["ifname"], "state": i["operstate"], "mac": i["address"],
+            "addrs": i["addr_info"].as_array().map(|a| a.iter().map(|x| format!("{}/{}", x["local"].as_str().unwrap_or(""), x["prefixlen"])).collect::<Vec<_>>()),
+        })).collect();
+    let wifi = sh("nmcli", &["-t", "-f", "ACTIVE,SSID,SIGNAL,RATE", "dev", "wifi"]).await;
+    let wifi = wifi.lines().find(|l| l.starts_with("yes:")).map(|l| {
+        let f: Vec<&str> = l.split(':').collect();
+        json!({ "ssid": f.get(1), "signal": f.get(2).and_then(|s| s.parse::<u8>().ok()), "rate": f.get(3) })
+    });
+    let ts: Value = serde_json::from_str(&sh("tailscale", &["status", "--json"]).await).unwrap_or(Value::Null);
+    let tailscale = (!ts.is_null()).then(|| json!({
+        "state": ts["BackendState"], "ip": ts["Self"]["TailscaleIPs"][0], "dns": ts["Self"]["DNSName"],
+        "peers": ts["Peer"].as_object().map(|p| p.values().map(|x| json!({
+            "name": x["HostName"], "online": x["Online"], "os": x["OS"], "ip": x["TailscaleIPs"][0],
+        })).collect::<Vec<_>>()),
+    }));
+    let cf = sh("systemctl", &["is-active", "cloudflared"]).await;
+    let public_ip = tokio::time::timeout(std::time::Duration::from_secs(3), reqwest::get("https://api.ipify.org"))
+        .await.ok().and_then(|r| r.ok());
+    let public_ip = match public_ip { Some(r) => r.text().await.ok(), None => None };
+    let listening = sh("ss", &["-Hltnp"]).await.lines().take(40).map(|l| {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        json!({ "addr": f.get(3), "proc": f.get(5).map(|p| p.split('"').nth(1).unwrap_or(p)) })
+    }).collect::<Vec<_>>();
+    Json(json!({
+        "interfaces": ifaces, "wifi": wifi, "tailscale": tailscale,
+        "cloudflared": cf.trim() == "active", "public_ip": public_ip, "listening": listening,
+    }))
+}
+
+// ---------- System: updates and power ----------
+
+pub async fn updates() -> Json<Value> {
+    let out = sh("apt", &["list", "--upgradable"]).await;
+    let pkgs: Vec<&str> = out.lines().filter(|l| l.contains('/')).map(|l| l.split('/').next().unwrap_or(l)).collect();
+    let reboot = std::path::Path::new("/var/run/reboot-required").exists();
+    Json(json!({ "count": pkgs.len(), "packages": pkgs, "reboot_required": reboot }))
+}
+
+pub async fn power(Path(action): Path<String>) -> Result<&'static str, ApiErr> {
+    let verb = match action.as_str() { "reboot" => "reboot", "shutdown" => "poweroff", _ => return Err((StatusCode::BAD_REQUEST, "bad action".into())) };
+    run_ok("sudo", &["-n", "systemctl", verb]).await.map(|_| "ok")
+}

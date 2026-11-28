@@ -69,8 +69,8 @@ pub async fn login(State(s): State<AppState>, jar: CookieJar, Json(body): Json<L
     (jar.add(cookie), "ok").into_response()
 }
 
-fn time_dur(secs: i64) -> axum_extra::extract::cookie::time::Duration {
-    axum_extra::extract::cookie::time::Duration::seconds(secs)
+fn time_dur(secs: i64) -> cookie::time::Duration {
+    cookie::time::Duration::seconds(secs)
 }
 
 pub async fn logout(jar: CookieJar) -> impl IntoResponse {

@@ -10,23 +10,29 @@ use sysinfo::{Disks, Networks};
 
 #[derive(Serialize)]
 pub struct Stats {
-    hostname: String,
-    os: String,
-    kernel: String,
-    uptime: u64,
-    load: [f64; 3],
-    cpu_usage: f32,
-    cpu_cores: Vec<f32>,
-    cpu_brand: String,
-    mem_total: u64,
-    mem_used: u64,
-    swap_total: u64,
-    swap_used: u64,
-    disks: Vec<Value>,
-    net_rx: u64,
-    net_tx: u64,
-    temps: Vec<Value>,
-    battery: Option<Value>,
+    pub hostname: String,
+    pub os: String,
+    pub kernel: String,
+    pub uptime: u64,
+    pub load: [f64; 3],
+    pub cpu_usage: f32,
+    pub cpu_cores: Vec<f32>,
+    pub cpu_brand: String,
+    pub mem_total: u64,
+    pub mem_used: u64,
+    pub swap_total: u64,
+    pub swap_used: u64,
+    pub disks: Vec<Value>,
+    pub net_rx: u64,
+    pub net_tx: u64,
+    pub temps: Vec<Value>,
+    pub battery: Option<Value>,
+}
+
+impl Stats {
+    pub fn max_temp(&self) -> f32 {
+        self.temps.iter().filter_map(|t| t["temp"].as_f64()).fold(0.0, f64::max) as f32
+    }
 }
 
 pub async fn collect(state: &AppState) -> Stats {

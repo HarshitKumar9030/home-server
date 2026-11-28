@@ -62,7 +62,8 @@ pub async fn start(state: AppState, name: String, goal: String) -> Uuid {
         .await;
         drop(tx);
         let _ = writer.await;
-        if let Some(a) = log.0.write().await.get_mut(&id) {
+        let mut guard = log.0.write().await;
+        if let Some(a) = guard.get_mut(&id) {
             match out {
                 Ok(r) => { a.status = "done".into(); a.result = Some(r); }
                 Err(e) => { a.status = "failed".into(); a.result = Some(e.to_string()); }
