@@ -11,6 +11,9 @@ import { HorizonGradient } from "@/components/rare/horizon-gradient/HorizonGradi
 import { DiagonalBeams } from "@/components/rare/diagonal-beams/DiagonalBeams";
 import { StackTrace, type StackFrame } from "@/components/rare/StackTrace";
 import { SleepStages, type SleepNight, type SleepSegment } from "@/components/rare/SleepStages";
+import ShatterText from "@/components/rare/ShatterText";
+import { ElasticSlider } from "@/components/rare/ElasticSlider";
+import { TreeView, type TreeNode } from "@/components/rare/TreeView";
 import { Marquee } from "@/components/rare/Marquee";
 import { SilkCloth } from "@/components/rare/silk-cloth/SilkCloth";
 import { AssistantDemo } from "@/components/demos/AssistantDemo";
@@ -19,6 +22,7 @@ import { TunnelDemo } from "@/components/demos/TunnelDemo";
 import { FilesDemo } from "@/components/demos/FilesDemo";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
+const BLOG = "https://www.harshit.page/scrawl/building-my-own-home-server";
 const REPO = "https://github.com/HarshitKumar9030/home-server";
 
 /* ---------- motion helpers ---------- */
@@ -79,6 +83,7 @@ const LINKS = [
   ["Remote", "#remote"],
   ["Install", "#install"],
 ] as const;
+const NAV = [...LINKS, ["Blog", BLOG]] as const;
 
 function Nav() {
   const [hover, setHover] = useState<string | null>(null);
@@ -88,7 +93,7 @@ function Nav() {
       <div className="nav-box">
         <nav className="nav-in" onMouseLeave={() => setHover(null)} aria-label="Sections">
           <a href="#top" className="nav-brand"><img src="/images/icon.svg" alt="" width={22} height={22} />Home Server</a>
-          {LINKS.map(([l, h]) => (
+          {NAV.map(([l, h]) => (
             <a key={h} href={h} className="nav-link" onMouseEnter={() => setHover(h)}>
               {hover === h && <motion.span layoutId="nav-pill" className="nav-pill" transition={{ type: "spring", duration: 0.4, bounce: 0.1 }} />}
               {l}
@@ -110,7 +115,7 @@ function Nav() {
               transition={{ type: "spring", duration: 0.4, bounce: 0 }}
             >
               <div className="nav-sheet-in">
-                {LINKS.map(([l, h], i) => (
+                {NAV.map(([l, h], i) => (
                   <motion.a key={h} href={h} onClick={() => setOpen(false)} initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 + i * 0.04, duration: 0.3, ease: EASE }}>
                     {l}
                   </motion.a>
@@ -144,17 +149,28 @@ function Hero() {
       <div className="hero-fade" />
       <div className="wrap hero-in">
         <motion.div style={{ opacity: fade }}>
-          <motion.span className="chip" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: EASE, delay: 0.1 }}>
-            <b>New</b> Saved chats, one-click updates and your own domain
-          </motion.span>
+          <motion.a href={BLOG} target="_blank" rel="noopener" className="chip" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: EASE, delay: 0.1 }}>
+            <b>Story</b> How it was built on a 6-year-old laptop <IconArrowRight size={13} />
+          </motion.a>
           <h1>
-            <Words text="That old laptop is a server." />
+            <Words text="Your old laptop," />
             <br />
-            <Words text="Now it runs itself." className="dim" delay={0.35} />
+            <Words text="now a home server." delay={0.3} />
           </h1>
+          <motion.div className="hero-shatter" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.8 }}>
+            <ShatterText
+              phrases={["Installing Minecraft", "Backing up your photos", "Opening a secure tunnel", "Freeing up disk space"]}
+              fontSize={20}
+              fontWeight={500}
+              color="#ff8db5"
+              particleCount={5000}
+              displayDuration={2.2}
+              scatterRadius={[10, 26]}
+              className="min-h-0 h-12"
+            />
+          </motion.div>
           <motion.p className="lede" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: EASE, delay: 0.7 }}>
-            A NAS, an app host and a remote desktop on hardware you already own, with an AI assistant that installs, fixes and
-            automates things for you. No static IP. No port forwarding.
+            NAS, one-click apps and remote access, run by an AI assistant. No static IP, no port forwarding.
           </motion.p>
           <motion.div className="cta" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: EASE, delay: 0.85 }}>
             <a className="btn btn-primary" href="#install">Install in one command <IconArrowRight size={16} /></a>
@@ -237,14 +253,13 @@ function RemoteBand() {
       <div className="wrap band-in">
         <div>
           <Reveal><span className="eyebrow">Remote access</span></Reveal>
-          <Reveal delay={0.05}><h2 className="h2" style={{ marginTop: 12 }}>Reach it from anywhere. Open nothing.</h2></Reveal>
+          <Reveal delay={0.05}><h2 className="h2" style={{ marginTop: 12 }}>Reach it from anywhere.</h2></Reveal>
           <Reveal delay={0.1}>
             <p className="lede" style={{ marginTop: 16 }}>
-              Most home internet sits behind CGNAT, so nothing can connect in. Home Server only ever connects out: your own domain
-              through a Cloudflare Tunnel, or a permanent <span className="mono">*.ts.net</span> address with Tailscale Funnel.
+              Behind CGNAT? It only connects out: your own domain via Cloudflare, or a free Tailscale address.
             </p>
           </Reveal>
-          <Ticks items={["Paste a tunnel token in the dashboard, or run one script", "SSH, RDP and the XFCE desktop over Tailscale", "A full terminal and desktop right in the browser"]} />
+          <Ticks items={["Fixed address, no router setup", "SSH, RDP and desktop", "Terminal in the browser"]} />
         </div>
         <Reveal delay={0.15} y={40}><TunnelDemo /></Reveal>
       </div>
@@ -265,14 +280,13 @@ function Fixes() {
     <section className="wrap feature">
       <div className="copy">
         <Reveal><span className="eyebrow">When something breaks</span></Reveal>
-        <Reveal delay={0.05}><h2 className="h2" style={{ marginTop: 12 }}>It reads the logs so you don't have to.</h2></Reveal>
+        <Reveal delay={0.05}><h2 className="h2" style={{ marginTop: 12 }}>Fixes itself.</h2></Reveal>
         <Reveal delay={0.1}>
           <p className="lede">
-            Photos stopped uploading? The assistant pulls the container's logs, finds the trace, sees the disk is full, empties the
-            NAS trash and tells you what it did. Open any frame to see exactly where it failed.
+            It reads the logs, finds the cause and fixes it, then tells you what it did.
           </p>
         </Reveal>
-        <Ticks items={["Live journald and Docker logs with filters", "Alerts for heat, full disks and an unplugged charger", "Notifications on your phone when a job finishes"]} />
+        <Ticks items={["Live system and Docker logs", "Heat and disk alerts", "Phone notifications"]} />
       </div>
       <Reveal delay={0.1} y={40}>
         <div style={{ display: "flex", justifyContent: "center" }}>
@@ -317,11 +331,10 @@ function Overnight() {
         <Reveal delay={0.05}><h2 className="h2" style={{ marginTop: 12 }}>Busy at 3 am, quiet by sunrise.</h2></Reveal>
         <Reveal delay={0.1}>
           <p className="lede">
-            Schedules run as systemd timers that survive reboots: back up photos at 3, update apps on Sunday, prune Docker every
-            week. Every night is kept, so you can scrub through what your server was doing and when.
+            Schedules survive reboots. Backups at 3, updates on Sunday, all tracked.
           </p>
         </Reveal>
-        <Ticks items={["Ask in plain words: “back up my photos every night at 3”", "Background agents for long jobs, with live progress", "CPU, memory, network and temperature kept for 24 hours"]} />
+        <Ticks items={["Schedule in plain words", "24 hours of history", "Runs while you sleep"]} />
       </div>
       <Reveal delay={0.1} y={40}>
         <div style={{ display: "flex", justifyContent: "center" }}>
@@ -340,22 +353,48 @@ function Overnight() {
 }
 
 const TILES = [
-  { span: "span-3", icon: IconBrain, t: "Any AI model", p: "Gemini built in. Add Ollama, OpenRouter, OpenAI or Grok, or ask the assistant to add one for you." },
-  { span: "span-3", icon: IconBrowser, t: "A browser that never closes", p: "A remote Chromium with real tabs and logins that keeps running after you close the page." },
-  { span: "span-2", icon: IconDeviceDesktop, t: "Desktop that just works", p: "XFCE over VNC and RDP, beside LightDM or fully headless." },
-  { span: "span-2", icon: IconTerminal2, t: "Terminal in the browser", p: "A real PTY with copy, paste and resize." },
-  { span: "span-2", icon: IconBattery3, t: "Laptop-aware", p: "Ignores the lid and warns when the charger is out." },
-  { span: "span-2", icon: IconListDetails, t: "Memory and to-dos", p: "It remembers your setup and keeps a shared list." },
-  { span: "span-2", icon: IconRefresh, t: "One-click updates", p: "Pulls, rebuilds and restarts, keeping everything." },
-  { span: "span-2", icon: IconPalette, t: "Four themes", p: "Light, dark and two hot pink ones." },
+  { span: "span-2", icon: IconBrain, t: "Any AI model", p: "Gemini, Ollama, OpenAI, Grok." },
+  { span: "span-2", icon: IconBrowser, t: "Persistent browser", p: "Tabs that keep running." },
+  { span: "span-2", icon: IconDeviceDesktop, t: "Remote desktop", p: "XFCE over VNC and RDP." },
+  { span: "span-2", icon: IconBattery3, t: "Laptop-aware", p: "Lid, battery and heat." },
+  { span: "span-2", icon: IconRefresh, t: "One-click updates", p: "Keeps all your data." },
+  { span: "span-2", icon: IconPalette, t: "Four themes", p: "Including hot pink." },
 ];
+
+const TREE: TreeNode[] = [
+  { name: "Photos", children: [{ name: "2026", children: [{ name: "goa-trip.jpg" }, { name: "birthday.png" }] }, { name: "phone-backup", children: [] }] },
+  { name: "Media", children: [{ name: "Movies", children: [] }, { name: "Music", children: [] }] },
+  { name: "Documents", children: [{ name: "notes.md" }, { name: "taxes.pdf" }] },
+  { name: "compose.yaml" },
+];
+
+function Sizing() {
+  const [ram, setRam] = useState(16);
+  const apps = Math.max(2, Math.round((ram - 2) * 1.1));
+  return (
+    <div className="sizing">
+      <ElasticSlider label="RAM (GB)" min={4} max={32} defaultValue={16} width={280} onChange={setRam} />
+      <p className="sizing-out"><b>~{apps}</b> apps at once</p>
+    </div>
+  );
+}
 
 function Bento() {
   return (
     <section className="wrap" style={{ paddingTop: 140 }}>
       <Reveal><span className="eyebrow">And the rest</span></Reveal>
-      <Reveal delay={0.05}><h2 className="h2" style={{ marginTop: 12, maxWidth: 640 }}>Everything a home server should do, in one place.</h2></Reveal>
+      <Reveal delay={0.05}><h2 className="h2" style={{ marginTop: 12, maxWidth: 640 }}>Everything else, built in.</h2></Reveal>
       <div className="bento">
+        <motion.article className="tile span-3 tile-live" initial={{ opacity: 0, y: 28 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.6, ease: EASE }}>
+          <h3>Sized for your machine</h3>
+          <p>Drag to see what fits.</p>
+          <Sizing />
+        </motion.article>
+        <motion.article className="tile span-3 tile-live" initial={{ opacity: 0, y: 28 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.6, ease: EASE, delay: 0.06 }}>
+          <h3>Your NAS</h3>
+          <p>Browse it from anywhere.</p>
+          <div className="tree-wrap"><TreeView data={TREE} defaultExpanded={["Photos", "Photos/2026"]} defaultSelected="Photos/2026/goa-trip.jpg" label="NAS files" /></div>
+        </motion.article>
         {TILES.map(({ span, icon: I, t, p }, i) => (
           <motion.article
             key={t}
@@ -428,8 +467,8 @@ function Install() {
       <div className="wrap install-in">
       <div style={{ textAlign: "center" }}>
         <Reveal><span className="eyebrow">Install</span></Reveal>
-        <Reveal delay={0.05}><h2 className="h2" style={{ marginTop: 12 }}>Ten minutes on Ubuntu Server.</h2></Reveal>
-        <Reveal delay={0.1}><p className="lede" style={{ margin: "16px auto 36px", maxWidth: 560 }}>Any spare machine works. It was built on an 8th-gen i5 laptop with 16 GB of RAM.</p></Reveal>
+        <Reveal delay={0.05}><h2 className="h2" style={{ marginTop: 12 }}>Up in ten minutes.</h2></Reveal>
+        <div style={{ height: 32 }} />
       </div>
       <Reveal delay={0.15} y={30}>
         <div className="code">
@@ -458,10 +497,10 @@ function Footer() {
       <div className="wrap foot-in">
         <div className="foot-brand">
           <a href="#top" className="nav-brand"><img src="/images/icon.svg" alt="" width={22} height={22} />Home Server</a>
-          <p>Your old laptop, now a server that runs itself. Free and open source.</p>
+          <p>Self-hosted. Open source.</p>
         </div>
         <nav className="foot-links" aria-label="Footer">
-          {LINKS.map(([l, h]) => <a key={h} href={h}>{l}</a>)}
+          {NAV.map(([l, h]) => <a key={h} href={h}>{l}</a>)}
           <a href={REPO}><IconBrandGithub size={15} />GitHub</a>
         </nav>
       </div>
@@ -488,8 +527,8 @@ export function Landing() {
           id="assistant"
           eyebrow="The assistant"
           title="Ask it. It does the work."
-          lede="“Why is the fan so loud?” “Install Jellyfin and point it at my Media folder.” It runs commands, edits files and calls APIs on your server, and shows every step as it goes."
-          ticks={["Hold send to think harder; long jobs run as background agents", "Chats are saved on the server, with markdown, tables and code", "Adds new AI providers on its own: “install Ollama and add llama3”"]}
+          lede="It runs commands, installs apps and fixes problems on your server, showing every step."
+          ticks={["Background agents for long jobs", "Saved chats with markdown", "Bring any AI model"]}
         >
           <AppsDemo />
         </Feature>
@@ -498,8 +537,8 @@ export function Landing() {
           flip
           eyebrow="NAS"
           title="Your files, on every device."
-          lede="One folder, shared over Samba to your Mac, PC and phone, and browsable in the dashboard with search, grid view and drag-to-upload. Deletes go to a trash you can undo."
-          ticks={[<>Drives report their <b>SMART health</b></>, "Uninstalling an app keeps its data", "Upload straight from your phone's browser"]}
+          lede="One shared folder over Samba, with a fast file browser built in."
+          ticks={["SMART drive health", "Undoable trash", "Upload from your phone"]}
         >
           <FilesDemo />
         </Feature>

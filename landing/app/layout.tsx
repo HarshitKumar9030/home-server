@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "@/kit/stageshow.css";
 
-const title = "Home Server: turn an old laptop into an AI-powered home server";
+const title = "Home Server — Self-hosted NAS, apps and AI assistant for your old laptop";
 const description =
   "A self-hosted dashboard with a Rust core: live stats, a NAS, one-click apps like Minecraft and Jellyfin, a browser terminal and desktop, and an AI assistant that runs your server. Works behind CGNAT.";
 
