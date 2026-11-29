@@ -544,8 +544,8 @@ function Footer() {
         </nav>
       </div>
       <div className="wrap foot-base">
-        <span>Made by <a href="https://harshit.page" target="_blank" rel="noopener">Harshit</a> <i>(harshit.page)</i></span>
-        <span>Powered by <a href="https://folioo.tech" target="_blank" rel="noopener">Folioo</a> <i>(folioo.tech)</i></span>
+        <span>Made by <a href="https://harshit.page" target="_blank" rel="noopener">Harshit</a></span>
+        <span>Powered by <a href="https://folioo.tech" target="_blank" rel="noopener">Folioo</a></span>
         <span className="foot-gh"><a href={REPO}>GitHub</a><Stars n={stars} /></span>
       </div>
       <motion.div className="foot-mark" aria-hidden initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 1.1, ease: EASE }}>
