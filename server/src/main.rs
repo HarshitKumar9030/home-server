@@ -1,4 +1,6 @@
 mod access;
+mod conversations;
+mod update;
 mod agents;
 mod apps;
 mod browsers;
@@ -114,6 +116,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/browsers/:id/tabs", get(browsers::tabs).post(browsers::new_tab))
         .route("/api/browsers/:id/tabs/:tab", axum::routing::delete(browsers::close_tab))
         .route("/ws/browser/:id/:tab", get(browsers::ws))
+        .route("/api/conversations", get(conversations::list))
+        .route("/api/conversations/:id", get(conversations::get).patch(conversations::rename).delete(conversations::delete))
+        .route("/api/update", get(update::status).post(update::start))
         .route("/api/access", get(access::status))
         .route("/api/access/cloudflare", post(access::cloudflare))
         .route("/api/access/funnel", post(access::funnel))

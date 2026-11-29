@@ -5,6 +5,7 @@ import { api } from "./api";
 import { dialog } from "./ui/kit";
 import { toast } from "./ui/toast";
 import { AiProviders, Schedules } from "./AiProviders";
+import UpdateCard from "./UpdateCard";
 import { PasswordInput } from "./ui/password-input";
 import { DurationPicker, type DurationValue } from "./ui/duration-picker";
 
@@ -77,6 +78,7 @@ export default function System() {
         </div>
       </div>
 
+      <UpdateCard />
       <AiProviders />
       <Schedules />
 

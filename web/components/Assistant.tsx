@@ -2,7 +2,10 @@
 // The assistant: a streaming Gemini chat that acts on the server, plus a web search agent.
 // Hold send to think harder (Quick, Think, Think deeply map to Gemini thinking levels).
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Globe, Workflow } from "lucide-react";
+import { Check, Copy, Globe, MessageSquarePlus, PanelLeft, Trash2, Workflow } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { dialog } from "./ui/kit";
 import { api } from "./api";
 import { ToolStep, type Step } from "./Steps";
 import { motion, AnimatePresence, ARRIVE } from "./motion";
@@ -39,6 +42,7 @@ function HeroText() {
 
 type AiTurn = { role: "ai"; id: number; status: string; detail?: string; steps: Step[]; text: string; error?: string; started: number; elapsed?: number };
 type SearchTurn = { role: "search"; id: number; query: string; status: "searching" | "done"; sources: WebSource[]; answer: string; error?: string };
+type Conv = { id: string; title: string; updated: number; model: string; count: number };
 type Turn = { role: "user"; id: number; text: string; web?: boolean } | AiTurn | SearchTurn;
 
 const EFFORTS: PromptEffort[] = [
@@ -60,28 +64,40 @@ function detailFor(step: Step) {
   return String(a.query ?? a.command ?? a.path ?? a.label ?? a.name ?? "").slice(0, 80) || undefined;
 }
 
-/** Light markdown: code blocks, lists, bold and inline code. */
-function Markdown({ text }: { text: string }) {
-  const blocks = text.split(/```/);
+/** Markdown with GitHub flavour: tables, task lists, links, headings, and code blocks with a copy button. */
+function CodeBlock({ children, lang }: { children: string; lang?: string }) {
+  const [copied, setCopied] = useState(false);
   return (
-    <>
-      {blocks.map((b, i) => i % 2 === 1
-        ? <pre key={i} className="md-pre">{b.replace(/^[a-z]*\n/, "")}</pre>
-        : b.split(/\n{2,}/).filter((p) => p.trim()).map((p, j) => {
-            const lines = p.split("\n");
-            if (lines.every((l) => /^\s*([-*]|\d+\.)\s+/.test(l))) {
-              return <ul key={`${i}-${j}`} className="md-ul">{lines.map((l, k) => <li key={k}>{inline(l.replace(/^\s*([-*]|\d+\.)\s+/, ""))}</li>)}</ul>;
-            }
-            return <p key={`${i}-${j}`} className="md-p">{inline(p)}</p>;
-          }))}
-    </>
+    <div className="md-codeblock">
+      <div className="md-codebar">
+        <span>{lang || "text"}</span>
+        <button type="button" onClick={() => navigator.clipboard?.writeText(children).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); })}>
+          {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <pre className="md-pre"><code>{children}</code></pre>
+    </div>
   );
 }
-function inline(s: string): ReactNode[] {
-  return s.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((part, i) =>
-    part.startsWith("`") && part.endsWith("`") ? <code key={i} className="md-code">{part.slice(1, -1)}</code>
-    : part.startsWith("**") && part.endsWith("**") ? <strong key={i}>{part.slice(2, -2)}</strong>
-    : <Fragment key={i}>{part}</Fragment>);
+function Markdown({ text }: { text: string }) {
+  return (
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      components={{
+        a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer noopener">{children}</a>,
+        pre: ({ children }) => <>{children}</>,
+        code: ({ className, children }) => {
+          const lang = /language-(\w+)/.exec(className ?? "")?.[1];
+          const raw = String(children ?? "");
+          if (lang || raw.includes("\n")) return <CodeBlock lang={lang}>{raw.replace(/\n$/, "")}</CodeBlock>;
+          return <code className="md-code">{children}</code>;
+        },
+        table: ({ children }) => <div className="md-table"><table>{children}</table></div>,
+      }}
+    >
+      {text}
+    </ReactMarkdown>
+  );
 }
 
 /** A grounded answer with [[1,2]] markers turned into citation chips. */
@@ -108,7 +124,35 @@ function Answer({ text, sources }: { text: string; sources: WebSource[] }) {
 
 export default function Assistant({ onAgents }: { onAgents: () => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [history, setHistory] = useState<unknown[]>([]);
+  const [convId, setConvId] = useState<string | null>(null);
+  const [convs, setConvs] = useState<Conv[]>([]);
+  const [showList, setShowList] = useState(true);
+  const loadConvs = () => api<Conv[]>("/api/conversations").then(setConvs).catch(() => {});
+  useEffect(() => {
+    loadConvs();
+    try { if (localStorage.getItem("hs-chats-open") === "0") setShowList(false); } catch {}
+    try { const last = localStorage.getItem("hs-chat"); if (last) openConv(last); } catch {}
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { try { localStorage.setItem("hs-chats-open", showList ? "1" : "0"); } catch {} }, [showList]);
+  useEffect(() => { try { if (convId) localStorage.setItem("hs-chat", convId); else localStorage.removeItem("hs-chat"); } catch {} }, [convId]);
+
+  const openConv = async (id: string) => {
+    if (busy) return;
+    try {
+      const c = await api<{ id: string; turns: { role: "user" | "ai"; text: string; steps?: Step[]; error?: string; elapsed?: number }[] }>(`/api/conversations/${id}`);
+      setConvId(c.id);
+      setTurns(c.turns.map((t) => t.role === "user"
+        ? { role: "user", id: ++seq.current, text: t.text }
+        : { role: "ai", id: ++seq.current, status: t.error ? "error" : "done", steps: t.steps ?? [], text: t.text, error: t.error, started: 0, elapsed: t.elapsed }));
+    } catch { setConvId(null); }
+  };
+  const newChat = () => { if (!busy) { setConvId(null); setTurns([]); } };
+  const removeConv = async (c: Conv) => {
+    if (!(await dialog.confirm({ title: "Delete this chat?", body: `"${c.title}" will be removed from the server.`, confirm: "Delete", danger: true, icon: <Trash2 size={18} /> }))) return;
+    await api(`/api/conversations/${c.id}`, { method: "DELETE" }).catch(() => {});
+    if (c.id === convId) newChat();
+    loadConvs();
+  };
   const [busy, setBusy] = useState(false);
   const [web, setWeb] = useState(false);
   const [models, setModels] = useState<PickerModel[]>([]);
@@ -152,7 +196,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
       const res = await fetch("/api/ai/stream", {
         method: "POST", signal: ctl.signal, credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ message, history, model, effort: effort.id }),
+        body: JSON.stringify({ message, model, effort: effort.id, conversation_id: convId ?? undefined }),
       });
       if (!res.ok || !res.body) throw new Error((await res.text()) || res.statusText);
       const reader = res.body.getReader();
@@ -168,12 +212,14 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
           const data = chunk.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trimStart()).join("\n");
           if (!data) continue;
           const ev = JSON.parse(data);
-          if (ev.type === "step") {
+          if (ev.type === "conversation") {
+            setConvId(ev.id);
+            setConvs((v) => [{ id: ev.id, title: ev.title, updated: Date.now(), model, count: 0 }, ...v.filter((c) => c.id !== ev.id)]);
+          } else if (ev.type === "step") {
             const st: Step = ev.step;
             if (st.kind === "status") patch<AiTurn>(id, (t) => ({ ...t, status: st.text ?? "thinking", detail: detailFor(st) }));
             else if (st.kind === "tool") patch<AiTurn>(id, (t) => ({ ...t, steps: [...t.steps, st] }));
           } else if (ev.type === "done") {
-            setHistory(ev.history);
             patch<AiTurn>(id, (t) => ({ ...t, status: "done", detail: undefined, text: ev.reply, elapsed: Math.round((Date.now() - t.started) / 1000) }));
           } else if (ev.type === "error") {
             patch<AiTurn>(id, (t) => ({ ...t, status: "error", detail: undefined, error: ev.message, elapsed: Math.round((Date.now() - t.started) / 1000) }));
@@ -183,14 +229,42 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
     } catch (e) {
       const stopped = (e as Error).name === "AbortError";
       patch<AiTurn>(id, (t) => ({ ...t, status: stopped ? "done" : "error", error: stopped ? undefined : (e as Error).message, text: t.text || (stopped ? "Stopped." : ""), elapsed: Math.round((Date.now() - t.started) / 1000) }));
-    } finally { setBusy(false); abort.current = null; }
+    } finally { setBusy(false); abort.current = null; loadConvs(); }
   };
 
   const submit = (prompt: string, effort: PromptEffort) => (web ? search(prompt) : chat(prompt, effort));
   const pickerModels = useMemo(() => (models.length ? models : model ? [{ id: model, name: model, icon: iconFor(model) }] : []), [models, model]);
 
+  const ago = (t: number) => {
+    const s = (Date.now() - t) / 1000;
+    return s < 60 ? "now" : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`;
+  };
+
   return (
+    <div className="chat-wrap" data-list={showList || undefined}>
+      <AnimatePresence initial={false}>
+        {showList && (
+          <motion.aside key="convs" className="convs" initial={{ width: 0, opacity: 0 }} animate={{ width: 248, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ type: "spring", duration: 0.4, bounce: 0 }}>
+            <div className="convs-inner">
+              <button className="btn convs-new" onClick={newChat}><MessageSquarePlus size={15} /> New chat</button>
+              <div className="convs-label">Chats</div>
+              {convs.length === 0 && <div className="faint" style={{ fontSize: 12.5, padding: "4px 10px" }}>Your chats are saved here.</div>}
+              <AnimatePresence initial={false}>
+                {convs.map((c) => (
+                  <motion.div key={c.id} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
+                    className="conv" data-active={c.id === convId || undefined} onClick={() => openConv(c.id)}>
+                    <span className="conv-title">{c.title}</span>
+                    <span className="conv-time">{ago(c.updated)}</span>
+                    <button className="conv-del" aria-label="Delete chat" onClick={(e) => { e.stopPropagation(); removeConv(c); }}><Trash2 size={13} /></button>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </div>
+          </motion.aside>
+        )}
+      </AnimatePresence>
     <div className="chat">
+      <button className="btn ghost icon chat-toggle" aria-label={showList ? "Hide chats" : "Show chats"} onClick={() => setShowList((v) => !v)}><PanelLeft size={16} /></button>
       <div className="thread">
         <div className="thread-inner">
           {turns.length === 0 && (
@@ -257,6 +331,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
           }
         />
       </div>
+    </div>
     </div>
   );
 }

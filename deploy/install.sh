@@ -50,14 +50,8 @@ fi
 echo "==> VNC (XFCE on display :1, localhost only)"
 mkdir -p "$HOME/.vnc"
 if [ ! -f "$HOME/.vnc/passwd" ]; then echo "Set a VNC password (used by the Desktop tab):"; vncpasswd; fi
-cat > "$HOME/.vnc/xstartup" <<'EOF'
-#!/bin/sh
-unset SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS
-exec startxfce4
-EOF
-chmod +x "$HOME/.vnc/xstartup"
-# xrdp also starts XFCE for native RDP clients (over Tailscale).
-echo "startxfce4" > "$HOME/.xsession"
+# XFCE session, LightDM handling and remote-desktop fixes live in one place.
+"$ROOT/deploy/desktop.sh" auto
 
 echo "==> systemd services"
 sudo tee /etc/systemd/system/home-server.service >/dev/null <<EOF

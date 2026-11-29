@@ -150,6 +150,9 @@ pub struct ChatReq {
     /// "quick" | "think" | "deep"
     #[serde(default)]
     effort: Option<String>,
+    /// Saved chat to continue; omitted starts a new one. The server keeps its history.
+    #[serde(default)]
+    conversation_id: Option<String>,
 }
 
 fn opts_from(state: &AppState, req: &ChatReq) -> Result<Opts, (StatusCode, String)> {
@@ -164,14 +167,29 @@ fn opts_from(state: &AppState, req: &ChatReq) -> Result<Opts, (StatusCode, Strin
 }
 
 /// Streams `{type:"step", step}` events, then `{type:"done", reply, history}` or `{type:"error", message}`.
-pub async fn stream(State(s): State<AppState>, Json(req): Json<ChatReq>) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, (StatusCode, String)> {
+pub async fn stream(State(s): State<AppState>, Json(mut req): Json<ChatReq>) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, (StatusCode, String)> {
     let opts = opts_from(&s, &req)?;
     let provider = crate::providers::find(&opts.model).await;
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
     tokio::spawn(async move {
         let system = crate::memory::system_with(SYSTEM).await;
+        let now = chrono::Utc::now().timestamp_millis();
+        let mut conv = match req.conversation_id.as_deref() {
+            Some(id) => crate::conversations::load(id).await,
+            None => None,
+        }.unwrap_or_else(|| crate::conversations::Conversation {
+            id: crate::conversations::new_id(), title: crate::conversations::title_from(&req.message),
+            created: now, updated: now, history: std::mem::take(&mut req.history), ..Default::default()
+        });
+        let _ = tx.send(json!({ "type": "conversation", "id": conv.id, "title": conv.title }));
+        let req = ChatReq { history: std::mem::take(&mut conv.history), ..req };
+        let tools_used = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Step>::new()));
         let t2 = tx.clone();
-        let emit = move |st: Step| { let _ = t2.send(json!({ "type": "step", "step": st })); };
+        let tu = tools_used.clone();
+        let emit = move |st: Step| {
+            if st.kind == "tool" { if let Ok(mut v) = tu.lock() { v.push(st.clone()); } }
+            let _ = t2.send(json!({ "type": "step", "step": st }));
+        };
         // History is kept in each backend's own format; switching between Gemini and another
         // provider mid-chat starts that backend's history fresh.
         let gemini_fmt = req.history.first().map(|h| h.get("parts").is_some()).unwrap_or(true);
@@ -186,9 +204,23 @@ pub async fn stream(State(s): State<AppState>, Json(req): Json<ChatReq>) -> Resu
             let r = run_loop(&s, &mut contents, true, &system, 16, &opts, emit).await;
             (r, contents)
         };
+        let elapsed = (chrono::Utc::now().timestamp_millis() - now) / 1000;
+        let steps: Vec<Step> = tools_used.lock().map(|v| v.clone()).unwrap_or_default();
+        conv.turns.push(json!({ "role": "user", "text": req.message }));
+        conv.model = opts.model.clone();
+        conv.updated = chrono::Utc::now().timestamp_millis();
         let _ = match out {
-            Ok(reply) => tx.send(json!({ "type": "done", "reply": reply, "history": contents })),
-            Err(e) => tx.send(json!({ "type": "error", "message": e.to_string() })),
+            Ok(reply) => {
+                conv.turns.push(json!({ "role": "ai", "text": reply, "steps": steps, "elapsed": elapsed }));
+                conv.history = contents;
+                crate::conversations::save(&conv).await;
+                tx.send(json!({ "type": "done", "reply": reply, "conversation_id": conv.id }))
+            }
+            Err(e) => {
+                conv.turns.push(json!({ "role": "ai", "text": "", "steps": steps, "error": e.to_string(), "elapsed": elapsed }));
+                crate::conversations::save(&conv).await;
+                tx.send(json!({ "type": "error", "message": e.to_string(), "conversation_id": conv.id }))
+            }
         };
     });
     let stream = futures::stream::unfold(rx, |mut rx| async move {

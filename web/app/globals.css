@@ -659,3 +659,47 @@ html, body { overflow-x: clip; }
 .addr-form { display: grid; gap: 10px; margin-top: 12px; }
 .addr-steps { margin: 0; padding-left: 18px; color: var(--ss-text); font-size: 13px; line-height: 1.6; }
 .addr-steps b { color: var(--ss-text-strong); font-weight: 600; }
+
+/* ---------- Assistant: saved chats + markdown ---------- */
+.chat-wrap { display: flex; height: calc(100vh - 56px); min-width: 0; }
+.chat-wrap .chat { flex: 1; min-width: 0; height: 100%; position: relative; }
+.chat-toggle { position: absolute; top: 12px; left: 12px; z-index: 3; }
+.convs { flex: none; overflow: hidden; border-right: 1px solid var(--ss-line); background: var(--ss-chrome); }
+.convs-inner { width: 248px; height: 100%; overflow-y: auto; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; }
+.convs-new { justify-content: flex-start; margin-bottom: 8px; }
+.convs-label { padding: 8px 10px 4px; font-size: 11.5px; color: var(--ss-text-faint); }
+.conv { position: relative; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; color: var(--ss-text); overflow: hidden; }
+.conv:hover { background: var(--ss-ink-1); color: var(--ss-text-strong); }
+.conv[data-active] { background: var(--ss-ink-2); color: var(--ss-text-strong); }
+.conv-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.conv-time { font-size: 11px; color: var(--ss-text-faint); flex: none; }
+.conv-del { display: none; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 6px; background: none; color: var(--ss-icon); cursor: pointer; flex: none; }
+.conv:hover .conv-del { display: grid; }
+.conv:hover .conv-time { display: none; }
+.conv-del:hover { background: var(--ss-danger-soft); color: var(--ss-danger-text); }
+.md h1, .md h2, .md h3, .md h4 { margin: 16px 0 8px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; }
+.md h1 { font-size: 18px; } .md h2 { font-size: 16px; } .md h3, .md h4 { font-size: 14.5px; }
+.md p { margin: 0 0 10px; }
+.md p:last-child { margin-bottom: 0; }
+.md ul, .md ol { margin: 0 0 10px; padding-left: 22px; }
+.md li + li { margin-top: 4px; }
+.md li > input[type="checkbox"] { margin-right: 6px; }
+.md a { color: var(--ss-accent-text); text-underline-offset: 2px; }
+.md blockquote { margin: 0 0 10px; padding: 2px 12px; border-left: 3px solid var(--ss-ink-4); color: var(--ss-text); }
+.md hr { border: 0; border-top: 1px solid var(--ss-line); margin: 14px 0; }
+.md-codeblock { margin: 0 0 12px; border-radius: var(--ss-radius-lg); overflow: hidden; background: var(--ss-well); box-shadow: inset 0 0 0 1px var(--ss-line); }
+.md-codebar { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 12px; font-size: 11.5px; color: var(--ss-text-faint); border-bottom: 1px solid var(--ss-line); }
+.md-codebar button { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--ss-text); cursor: pointer; font-size: 11.5px; }
+.md-codebar button:hover { background: var(--ss-ink-2); }
+.md-codeblock .md-pre { margin: 0; border-radius: 0; background: none; }
+.md-table { overflow-x: auto; margin: 0 0 12px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--ss-line); }
+.md-table table { font-size: 13px; }
+.md-table th, .md-table td { padding: 8px 12px; }
+@media (max-width: 760px) { .convs { position: absolute; z-index: 20; height: 100%; } .chat-wrap { position: relative; height: calc(100vh - 52px); } }
+.upd-list { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; max-height: 180px; overflow-y: auto; }
+.upd-list li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; }
+.upd-list li span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ss-text-strong); }
+.upd-log { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--ss-well); font: 12px/1.55 var(--ss-mono); color: var(--ss-text); max-height: 200px; overflow: auto; white-space: pre-wrap; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.md li:has(> input[type="checkbox"]) { list-style: none; margin-left: -18px; }

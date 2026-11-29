@@ -48,6 +48,28 @@ Then set up the NAS. With no argument it shares `/srv/nas`; give it a partition 
 
 It installs Samba and smartmontools, creates the `nas` share, and adds a narrow sudoers rule so the dashboard can read SMART health, restart services and reboot.
 
+## Update a running server
+
+Click **Update now** in **System → Home Server updates**, or run:
+
+```bash
+./deploy/update.sh
+```
+
+It pulls, rebuilds and restarts in place. Settings, files, apps and chats are kept.
+
+## Desktop (LightDM and XFCE)
+
+`install.sh` runs `deploy/desktop.sh auto`: if LightDM is on the laptop it stays, and remote XFCE sessions (browser, VNC, RDP) run alongside it without black screens or password pop-ups. Prefer no login screen on the laptop to save memory?
+
+```bash
+./deploy/desktop.sh headless   # or: ./deploy/desktop.sh local
+```
+
+## Landing page
+
+A static product page lives in `landing/` (open `landing/index.html`, or host the folder anywhere).
+
 ## Reach it from anywhere (no static IP, no port forwarding)
 
 The Airtel router sits behind CGNAT, so nothing inbound works. Both options connect outbound:
