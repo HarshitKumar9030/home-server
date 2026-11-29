@@ -5,7 +5,26 @@
 use axum::{extract::Path, http::StatusCode, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf, sync::{Arc, LazyLock, Weak}};
+use tokio::sync::{Mutex, OwnedMutexGuard};
+
+static WRITERS: LazyLock<std::sync::Mutex<HashMap<String, Weak<Mutex<()>>>>> =
+    LazyLock::new(Default::default);
+
+pub async fn lock(id: &str) -> OwnedMutexGuard<()> {
+    let mutex = {
+        let mut writers = WRITERS.lock().expect("conversation lock registry");
+        writers.retain(|_, active| active.strong_count() > 0);
+        if let Some(active) = writers.get(id).and_then(Weak::upgrade) {
+            active
+        } else {
+            let mutex = Arc::new(Mutex::new(()));
+            writers.insert(id.to_string(), Arc::downgrade(&mutex));
+            mutex
+        }
+    };
+    mutex.lock_owned().await
+}
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Conversation {
@@ -28,7 +47,7 @@ type ApiErr = (StatusCode, String);
 fn dir() -> PathBuf {
     PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into())).join(".local/share/home-server/conversations")
 }
-fn valid(id: &str) -> bool { !id.is_empty() && id.len() <= 40 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') }
+pub fn valid(id: &str) -> bool { !id.is_empty() && id.len() <= 40 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') }
 
 pub async fn load(id: &str) -> Option<Conversation> {
     if !valid(id) { return None; }
@@ -36,11 +55,13 @@ pub async fn load(id: &str) -> Option<Conversation> {
 }
 
 pub async fn save(c: &Conversation) {
-    let _ = tokio::fs::create_dir_all(dir()).await;
-    let tmp = dir().join(format!("{}.tmp", c.id));
-    if tokio::fs::write(&tmp, serde_json::to_vec(c).unwrap_or_default()).await.is_ok() {
-        let _ = tokio::fs::rename(tmp, dir().join(format!("{}.json", c.id))).await;
+    if let Err(error) = save_checked(c).await {
+        tracing::error!(%error, "could not save conversation");
     }
+}
+
+pub async fn save_checked(c: &Conversation) -> std::io::Result<()> {
+    crate::write_state(&dir().join(format!("{}.json", c.id)), &serde_json::to_vec(c)?).await
 }
 
 pub fn new_id() -> String { uuid::Uuid::new_v4().simple().to_string()[..12].to_string() }
@@ -78,6 +99,7 @@ pub async fn get(Path(id): Path<String>) -> Result<Json<Value>, ApiErr> {
 pub struct Rename { title: String }
 
 pub async fn rename(Path(id): Path<String>, Json(r): Json<Rename>) -> Result<StatusCode, ApiErr> {
+    let _guard = lock(&id).await;
     let mut c = load(&id).await.ok_or((StatusCode::NOT_FOUND, "no such chat".into()))?;
     let t = r.title.trim();
     if t.is_empty() || t.len() > 120 { return Err((StatusCode::BAD_REQUEST, "title must be 1 to 120 characters".into())); }
@@ -87,6 +109,13 @@ pub async fn rename(Path(id): Path<String>, Json(r): Json<Rename>) -> Result<Sta
 }
 
 pub async fn delete(Path(id): Path<String>) -> StatusCode {
-    if valid(&id) { let _ = tokio::fs::remove_file(dir().join(format!("{id}.json"))).await; }
+    let _guard = lock(&id).await;
+    if let Some(chat) = load(&id).await {
+        if tokio::fs::remove_file(dir().join(format!("{id}.json"))).await.is_ok() {
+            for image in chat.turns.iter().filter_map(|turn| turn["image"].as_str().and_then(|id| id.parse::<uuid::Uuid>().ok())) {
+                crate::images::remove(image).await;
+            }
+        }
+    }
     StatusCode::NO_CONTENT
 }

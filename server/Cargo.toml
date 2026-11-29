@@ -6,6 +6,7 @@ description = "Home Server: fast Rust core for the AI-native dashboard"
 
 [dependencies]
 axum = { version = "0.7", features = ["ws", "macros", "multipart"] }
+base64 = "0.22"
 tokio = { version = "1", features = ["full"] }
 tower-http = { version = "0.5", features = ["fs", "cors", "trace", "compression-gzip"] }
 serde = { version = "1", features = ["derive"] }

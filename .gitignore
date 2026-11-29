@@ -3,5 +3,6 @@ target/
 node_modules/
 .next/
 out/
+*.tsbuildinfo
 .claude/
 .claude/

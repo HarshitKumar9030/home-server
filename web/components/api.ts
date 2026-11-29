@@ -12,6 +12,33 @@ export async function api<T = unknown>(path: string, init?: RequestInit): Promis
   return (ct.includes("json") ? res.json() : res.text()) as Promise<T>;
 }
 
+/** Keep copy actions working on direct LAN HTTP, where Clipboard API is unavailable. */
+export async function copyText(value: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {
+    // The browser may deny clipboard permission even in a secure context.
+  }
+  const previous = document.activeElement as HTMLElement | null;
+  const field = document.createElement("textarea");
+  field.value = value;
+  field.readOnly = true;
+  field.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+  document.body.append(field);
+  field.select();
+  try {
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+    previous?.focus();
+  }
+}
+
 export function wsUrl(path: string) {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   // In `next dev` the WS endpoints aren't proxied; talk to the Rust core directly.

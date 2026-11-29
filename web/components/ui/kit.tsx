@@ -14,6 +14,8 @@ import {
   siGooglechrome, siOllama, siOpenai, siAnthropic, siMistralai, siHuggingface, siX,
 } from "simple-icons";
 import { cn } from "@/lib/utils";
+import { copyText } from "../api";
+import { toast } from "./toast";
 
 /* ---------------------------------------------------------------- Brand icons */
 
@@ -127,8 +129,9 @@ export function CopyChip({ value, icon, label }: { value: string; icon?: ReactNo
   const [copied, setCopied] = useState(false);
   return (
     <Tooltip label={copied ? "Copied" : "Click to copy"}>
-      <button type="button" className="chip chip-mono chip-button" onClick={() => {
-        navigator.clipboard?.writeText(value).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); });
+      <button type="button" className="chip chip-mono chip-button" aria-label={`Copy ${label ? `${label}: ` : ""}${value}`} onClick={async () => {
+        if (await copyText(value)) { setCopied(true); setTimeout(() => setCopied(false), 1200); }
+        else toast.error("Couldn’t copy", { description: value });
       }}>
         {icon && <span className="chip-icon">{copied ? <Check size={12} /> : icon}</span>}
         <span className="chip-text">{label ?? value}</span>
@@ -260,13 +263,20 @@ export function DialogHost() {
   const [text, setText] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const titleId = useId();
+  const bodyId = useId();
   const back = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     push = (r) => { back.current = document.activeElement as HTMLElement; setErr(null); setText(r.kind === "prompt" ? r.value ?? "" : ""); setReq(r); };
     return () => { push = null; };
   }, []);
-  useLayoutEffect(() => { if (req?.kind === "prompt") setTimeout(() => { input.current?.focus(); input.current?.select(); }, 30); }, [req]);
+  useLayoutEffect(() => {
+    if (req?.kind === "prompt") { input.current?.focus(); input.current?.select(); }
+    if (req?.kind === "confirm") cancel.current?.focus();
+  }, [req]);
 
   const close = useCallback((ok: boolean) => {
     if (!req) return;
@@ -285,7 +295,21 @@ export function DialogHost() {
 
   useEffect(() => {
     if (!req) return;
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") close(false); if (e.key === "Enter" && req.kind === "confirm") close(true); };
+    const k = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close(false);
+      }
+      if (event.key === "Tab") {
+        const controls = form.current?.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), a[href]");
+        if (!controls?.length) return;
+        const first = controls[0], last = controls[controls.length - 1];
+        if (!form.current?.contains(document.activeElement) || (event.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+      }
+    };
     addEventListener("keydown", k);
     return () => removeEventListener("keydown", k);
   }, [req, close]);
@@ -295,12 +319,12 @@ export function DialogHost() {
     <AnimatePresence>
       {req && (
         <motion.div className="dlg-back" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onPointerDown={(e) => e.target === e.currentTarget && close(false)}>
-          <motion.form role="dialog" aria-modal="true" className="dlg" onSubmit={(e) => { e.preventDefault(); close(true); }}
+          <motion.form ref={form} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={req.body ? bodyId : undefined} className="dlg" onSubmit={(e) => { e.preventDefault(); close(true); }}
             initial={{ opacity: 0, y: 16, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98 }}
             transition={{ type: "spring", duration: 0.38, bounce: 0.16 }}>
             {req.icon && <span className="dlg-icon" data-danger={req.kind === "confirm" && req.danger || undefined}>{req.icon}</span>}
-            <div className="dlg-title">{req.title}</div>
-            {req.body && <div className="dlg-body">{req.body}</div>}
+            <div id={titleId} className="dlg-title">{req.title}</div>
+            {req.body && <div id={bodyId} className="dlg-body">{req.body}</div>}
             {req.kind === "prompt" && (
               <label className="dlg-field">
                 {req.label && <span>{req.label}</span>}
@@ -309,7 +333,7 @@ export function DialogHost() {
               </label>
             )}
             <div className="dlg-actions">
-              <button type="button" className="btn ghost" onClick={() => close(false)}>Cancel</button>
+              <button ref={cancel} type="button" className="btn ghost" onClick={() => close(false)}>Cancel</button>
               <motion.button whileTap={{ scale: 0.97 }} className={cn("btn", req.kind === "confirm" && req.danger ? "danger-solid" : "primary")} type="submit">
                 {req.confirm ?? (req.kind === "prompt" ? "Save" : "Continue")}
               </motion.button>

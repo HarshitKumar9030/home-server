@@ -172,6 +172,10 @@ pub async fn stream(State(s): State<AppState>, Json(mut req): Json<ChatReq>) -> 
     let provider = crate::providers::find(&opts.model).await;
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
     tokio::spawn(async move {
+        let _existing = match req.conversation_id.as_deref().filter(|id| crate::conversations::valid(id)) {
+            Some(id) => Some(crate::conversations::lock(id).await),
+            None => None,
+        };
         let system = crate::memory::system_with(SYSTEM).await;
         let now = chrono::Utc::now().timestamp_millis();
         let mut conv = match req.conversation_id.as_deref() {
@@ -181,6 +185,11 @@ pub async fn stream(State(s): State<AppState>, Json(mut req): Json<ChatReq>) -> 
             id: crate::conversations::new_id(), title: crate::conversations::title_from(&req.message),
             created: now, updated: now, history: std::mem::take(&mut req.history), ..Default::default()
         });
+        let _new = if req.conversation_id.as_deref() == Some(conv.id.as_str()) {
+            None
+        } else {
+            Some(crate::conversations::lock(&conv.id).await)
+        };
         let _ = tx.send(json!({ "type": "conversation", "id": conv.id, "title": conv.title }));
         let req = ChatReq { history: std::mem::take(&mut conv.history), ..req };
         let tools_used = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Step>::new()));

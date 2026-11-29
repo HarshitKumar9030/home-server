@@ -32,6 +32,13 @@ pub fn declarations(allow_spawn: bool) -> Value {
             "parameters": { "type": "object", "properties": { "query": { "type": "string" } }, "required": ["query"] }
         }),
         json!({
+            "name": "draft_email",
+            "description": "Prepare one plain-text Gmail message for the owner to review in System → Gmail outbox. This never sends an email. Only draft requested email, and ask for the recipient address if it is unknown. Use this tool rather than shell or HTTP for mail; report that it is waiting for review.",
+            "parameters": { "type": "object", "properties": {
+                "to": { "type": "string" }, "subject": { "type": "string" }, "body": { "type": "string" }
+            }, "required": ["to", "subject", "body"] }
+        }),
+        json!({
             "name": "add_todo",
             "description": "Add an item to the owner's to-do list on the dashboard (for follow-ups they need to do themselves).",
             "parameters": { "type": "object", "properties": { "label": { "type": "string" } }, "required": ["label"] }
@@ -147,6 +154,7 @@ pub fn call<'a>(state: &'a AppState, name: &'a str, args: &'a Value) -> futures:
             Ok(v) => v,
             Err(e) => json!({ "error": e.to_string() }),
         },
+        "draft_email" => crate::gmail::draft(state, args).await,
         "add_todo" => match crate::todos::add_label(args["label"].as_str().unwrap_or_default()).await {
             Ok(_) => json!({ "ok": true }),
             Err(e) => json!({ "error": e.1 }),

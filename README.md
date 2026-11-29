@@ -28,7 +28,10 @@
 - **AI assistant** that runs commands, edits files, installs apps and schedules jobs, showing every step. Gemini built in; add Ollama, OpenRouter, OpenAI, Grok or any OpenAI-compatible model. Saved chats with markdown.
 - **NAS** over Samba, with a file browser, drag-and-drop upload, undoable trash and SMART drive health.
 - **One-click apps**: Minecraft, Jellyfin, Immich, Nextcloud, Vaultwarden, AdGuard Home, Home Assistant and more, each a Docker Compose app that keeps its data.
-- **Remote access** behind CGNAT through Tailscale or a Cloudflare Tunnel on your own domain.
+- **App dashboards** with container status, CPU and memory, logs and controls. Minecraft Java has a live player list and world-save action. Java and Bedrock both have a console.
+- **Image generation** inside saved assistant chats via Gemini or OpenAI.
+- **Gmail outbox** for assistant and agent drafts, with a dashboard review and send action.
+- **Local and remote access** over IPv4 on your LAN, or behind CGNAT through Tailscale or a Cloudflare Tunnel.
 - **Terminal, desktop and browser** in the dashboard: a real shell, XFCE over noVNC and RDP, and a persistent remote Chromium.
 - **Monitoring**: live stats, 24 hours of history, containers, services, logs and alerts for heat, full disks and running on battery.
 - **One-click updates** that keep settings, files, apps and chats.
@@ -42,7 +45,7 @@ deploy/   install, update, NAS, desktop and tunnel scripts
 landing/  homeserver.harshit.page, a separate Next.js app
 ```
 
-One Rust binary serves the API, the terminal, the desktop bridge and the UI, and listens on `127.0.0.1:8080` only. Everything public goes through an outbound tunnel.
+One Rust binary serves the API, terminal, desktop bridge and UI. New installations listen on `0.0.0.0:8080` for LAN access. **System → Local network access** switches between all IPv4 interfaces and loopback. Existing installations keep their configured bind until changed.
 
 Built and tested on a 6-year-old laptop: 8th-gen Intel Core i5, 16 GB of RAM, Ubuntu Server.
 
@@ -53,7 +56,7 @@ git clone https://github.com/HarshitKumar9030/home-server.git && cd home-server
 ./deploy/install.sh
 ```
 
-It asks for a dashboard password, a Gemini API key and a VNC password. The dashboard listens on `127.0.0.1:8080` only.
+It asks for a dashboard password, a Gemini API key and a VNC password. Open `http://<server-LAN-IP>:8080` from your trusted home network. Use an HTTPS tunnel when connecting over an untrusted network.
 
 Then set up the NAS. With no argument it shares `/srv/nas`; give it a partition to mount an extra drive there (by UUID, survives reboots):
 
@@ -71,7 +74,13 @@ Click **Update now** in **System → Home Server updates**, or run:
 ./deploy/update.sh
 ```
 
-It pulls, rebuilds and restarts in place. Settings, files, apps and chats are kept.
+It pulls, rebuilds and restarts in place. Settings, files, apps and chats are kept. If you already pulled manually and are upgrading from an older release, use `./deploy/update.sh --force`. The dashboard now reports the revision built into the running binary.
+
+For an installation made before the headless service update, refresh the systemd units once after updating. This restarts the dashboard and VNC, and prompts for sudo.
+
+```bash
+./deploy/services.sh
+```
 
 ## Desktop (LightDM and XFCE)
 
@@ -80,6 +89,20 @@ It pulls, rebuilds and restarts in place. Settings, files, apps and chats are ke
 ```bash
 ./deploy/desktop.sh headless   # or: ./deploy/desktop.sh local
 ```
+
+The dashboard and TigerVNC run as systemd system services at boot in either mode. In headless mode, the machine can boot, reboot and shut down without a desktop login. The Minecraft lifecycle service lets running Java and Bedrock worlds save before Docker stops, then starts those same containers on the next boot. Servers you stopped manually stay stopped.
+
+## Image generation
+
+Select **Create image** in the assistant, choose an image model, and describe what you want. Images are stored on the server with the chat and can be downloaded from the conversation. Gemini uses the configured `GEMINI_API_KEY`. OpenAI uses a configured OpenAI provider on System or `OPENAI_IMAGE_API_KEY` in `server/.env`. Your provider may require image-model access and billing.
+
+## Gmail for the assistant
+
+1. Enable Gmail API in a Google Cloud project and create an OAuth client. Authorize it as the Gmail account that will send the messages and obtain an offline refresh token with only the `https://www.googleapis.com/auth/gmail.send` scope. See [Gmail server-side authorization](https://developers.google.com/workspace/gmail/api/auth/web-server) for setup. For an external app in Testing, add yourself as a test user and account for Google's refresh token expiry.
+2. Set `GMAIL_ACCOUNT`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and `GMAIL_REFRESH_TOKEN` in `server/.env`. Set the file mode to `600` and restart Home Server.
+3. Ask the assistant or an agent to draft a message to a specific address. In **System → Gmail outbox**, review the recipient, subject and complete body, then select **Send email**. If delivery is unconfirmed, check Gmail Sent before drafting a replacement.
+
+The Gmail tool queues one recipient per draft and has send-only credentials. The server account can read its environment file and also runs the assistant's shell tools, so use this integration with a trusted server and trusted assistant workflows.
 
 ## Reach it from anywhere (no static IP, no port forwarding)
 
@@ -99,7 +122,7 @@ The terminal and desktop work in the browser through any of these. Use both: Tai
 
 ## Security
 
-The dashboard is a root-capable shell on the internet. Use a long password; sessions are signed, HttpOnly, Secure and SameSite=Strict cookies. For extra safety, put **Cloudflare Access** (free) in front of the named tunnel. The AI runs as your user, and only has `sudo` if you allow passwordless sudo. Service controls use `sudo -n systemctl`, so add a sudoers rule if you want them to work:
+The dashboard provides an administrative shell. Use a long password. Sessions are signed, HttpOnly and SameSite=Strict. Tunnel sessions use Secure cookies. Direct LAN HTTP from a private IPv4 address uses a session cookie without the Secure flag. Keep port 8080 off the public internet and disable LAN access on shared networks. For extra safety, put **Cloudflare Access** (free) in front of the named tunnel. The AI runs as your user, and only has `sudo` if you allow passwordless sudo. Service controls use `sudo -n systemctl`, so add a sudoers rule if you want them to work:
 
 ```
 youruser ALL=(root) NOPASSWD: /usr/bin/systemctl start *, /usr/bin/systemctl stop *, /usr/bin/systemctl restart *

@@ -35,6 +35,7 @@ const CATALOG: &[App] = &[
   mc:
     image: itzg/minecraft-server:latest
     restart: unless-stopped
+    stop_grace_period: 60s
     tty: true
     stdin_open: true
     ports: ["25565:25565"]
@@ -56,6 +57,7 @@ const CATALOG: &[App] = &[
   bedrock:
     image: itzg/minecraft-bedrock-server:latest
     restart: unless-stopped
+    stop_grace_period: 60s
     ports: ["19132:19132/udp"]
     environment: { EULA: "TRUE", SERVER_NAME: "{{SERVER_NAME}}", GAMEMODE: "{{GAMEMODE}}" }
     volumes: ["./data:/data"]
@@ -186,14 +188,14 @@ fn root() -> PathBuf {
 async fn compose(id: &str, args: &[&str]) -> Result<String, ApiErr> {
     let dir = root().join(id);
     let o = tokio::process::Command::new("docker").arg("compose").args(["-p", &format!("hs-{id}")]).args(args)
-        .current_dir(&dir).output().await.map_err(ise)?;
+        .current_dir(&dir).kill_on_drop(true).output().await.map_err(ise)?;
     if o.status.success() { Ok(String::from_utf8_lossy(&o.stdout).into()) }
     else { Err(ise(String::from_utf8_lossy(&o.stderr).trim().to_string())) }
 }
 
 pub async fn list() -> Json<Value> {
     let ps = crate::extra::sh("docker", &["ps", "-a", "--format", "{{.Label \"com.docker.compose.project\"}}|{{.State}}"]).await;
-    let ip = crate::extra::sh("hostname", &["-I"]).await;
+    let addresses = crate::local_access::lan_addresses().await;
     let apps: Vec<Value> = CATALOG.iter().map(|a| {
         let project = format!("hs-{}", a.id);
         let states: Vec<&str> = ps.lines().filter_map(|l| l.split_once('|')).filter(|(p, _)| *p == project).map(|(_, s)| s).collect();
@@ -216,7 +218,7 @@ pub async fn list() -> Json<Value> {
             "options": [], "custom": true,
         }));
     }
-    Json(json!({ "apps": apps, "lan_ip": ip.split_whitespace().next(),
+    Json(json!({ "apps": apps, "lan_ip": addresses.first(),
         "docker": !crate::extra::sh("which", &["docker"]).await.trim().is_empty() }))
 }
 
@@ -252,16 +254,20 @@ pub async fn install(axum::extract::State(st): axum::extract::State<crate::AppSt
 }
 
 pub async fn action(Path((id, action)): Path<(String, String)>) -> Result<String, ApiErr> {
-    if !CATALOG.iter().any(|a| a.id == id) && !custom_load().await.iter().any(|c| c.id == id) { return Err((StatusCode::NOT_FOUND, "unknown app".into())); }
+    known_app(&id).await?;
+    let lifecycle = |verb| {
+        let mut args = vec!["-f", "compose.yml", verb];
+        if game(&id).is_some() { args.extend(["--timeout", "60"]); }
+        args
+    };
     match action.as_str() {
         "start" => compose(&id, &["-f", "compose.yml", "up", "-d"]).await,
-        "stop" => compose(&id, &["-f", "compose.yml", "stop"]).await,
-        "restart" => compose(&id, &["-f", "compose.yml", "restart"]).await,
+        "stop" | "restart" => compose(&id, &lifecycle(action.as_str())).await,
         "update" => { compose(&id, &["-f", "compose.yml", "pull"]).await?; compose(&id, &["-f", "compose.yml", "up", "-d"]).await }
         "logs" => compose(&id, &["-f", "compose.yml", "logs", "--tail", "300", "--no-color"]).await,
         // Removes containers only; ./data stays so a reinstall picks up where it left off.
         "uninstall" => {
-            compose(&id, &["-f", "compose.yml", "down"]).await?;
+            compose(&id, &lifecycle("down")).await?;
             tokio::fs::remove_file(root().join(&id).join("compose.yml")).await.map_err(ise)?;
             Ok("removed (data kept)".into())
         }
@@ -269,13 +275,120 @@ pub async fn action(Path((id, action)): Path<(String, String)>) -> Result<String
     }
 }
 
-/// Minecraft console: send a command to the running server (whitelist, op, say ...).
+async fn known_app(id: &str) -> Result<(), ApiErr> {
+    if CATALOG.iter().any(|app| app.id == id) || custom_load().await.iter().any(|app| app.id == id) {
+        Ok(())
+    } else {
+        Err((StatusCode::NOT_FOUND, "Unknown app.".into()))
+    }
+}
+
+fn game(id: &str) -> Option<(&'static str, &'static str)> {
+    match id {
+        "minecraft" => Some(("mc", "rcon-cli")),
+        "minecraft-bedrock" => Some(("bedrock", "send-command")),
+        _ => None,
+    }
+}
+
+async fn game_command(id: &str, command: &str) -> Result<String, ApiErr> {
+    let (service, client) = game(id).ok_or((StatusCode::BAD_REQUEST, "No Minecraft console for this app.".into()))?;
+    let command = command.trim().trim_start_matches('/').trim();
+    if command.is_empty() || command.starts_with('-') || command.len() > 200 || command.chars().any(char::is_control) {
+        return Err((StatusCode::BAD_REQUEST, "Enter a single console command, up to 200 bytes.".into()));
+    }
+    let mut args = vec!["-f", "compose.yml", "exec", "-T", service, client];
+    if id == "minecraft-bedrock" {
+        args.extend(command.split_ascii_whitespace());
+    } else {
+        args.push(command);
+    }
+    tokio::time::timeout(std::time::Duration::from_secs(8), compose(id, &args)).await
+        .map_err(|_| (StatusCode::GATEWAY_TIMEOUT, "Minecraft console did not respond.".into()))?
+}
+
 #[derive(Deserialize)]
 pub struct Cmd { command: String }
 
 pub async fn mc_command(Json(c): Json<Cmd>) -> Result<String, ApiErr> {
-    if c.command.len() > 200 || c.command.contains('\n') { return Err((StatusCode::BAD_REQUEST, "bad command".into())); }
-    compose("minecraft", &["-f", "compose.yml", "exec", "-T", "mc", "rcon-cli", &c.command]).await
+    game_command("minecraft", &c.command).await
+}
+
+pub async fn console(Path(id): Path<String>, Json(c): Json<Cmd>) -> Result<String, ApiErr> {
+    game_command(&id, &c.command).await
+}
+
+fn ps_rows(raw: &str) -> Vec<Value> {
+    if let Ok(rows) = serde_json::from_str::<Vec<Value>>(raw) {
+        rows
+    } else {
+        raw.lines().filter_map(|line| serde_json::from_str(line).ok()).collect()
+    }
+}
+
+fn java_players(raw: &str) -> Option<Value> {
+    // Vanilla and Paper both report a count, capacity, and colon-separated names.
+    let (prefix, names) = raw.trim().split_once(':')?;
+    let mut numbers = prefix.split_whitespace().filter_map(|word| word.parse::<u32>().ok());
+    let names: Vec<_> = names.split(',').map(str::trim).filter(|name| !name.is_empty()).collect();
+    Some(json!({"online": numbers.next()?, "max": numbers.next()?, "names": names}))
+}
+
+pub async fn details(Path(id): Path<String>) -> Result<Json<Value>, ApiErr> {
+    known_app(&id).await?;
+    if !root().join(&id).join("compose.yml").exists() {
+        return Err((StatusCode::NOT_FOUND, "Install the app to manage it.".into()));
+    }
+    let raw = tokio::time::timeout(std::time::Duration::from_secs(8),
+        compose(&id, &["-f", "compose.yml", "ps", "-a", "--format", "json"])).await
+        .map_err(|_| (StatusCode::GATEWAY_TIMEOUT, "Docker did not respond.".into()))??;
+    let containers = ps_rows(&raw);
+    let ids: Vec<_> = containers.iter().filter(|row| row["State"] == "running")
+        .filter_map(|row| row["ID"].as_str()).filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_hexdigit())).collect();
+    let stats = async {
+        if ids.is_empty() { return Vec::new(); }
+        let mut args = vec!["stats", "--no-stream", "--format", "{{json .}}"];
+        args.extend(ids);
+        let command = tokio::process::Command::new("docker").args(args).kill_on_drop(true).output();
+        match tokio::time::timeout(std::time::Duration::from_secs(5), command).await {
+            Ok(Ok(output)) if output.status.success() => ps_rows(&String::from_utf8_lossy(&output.stdout)),
+            _ => Vec::new(),
+        }
+    };
+    let players = async {
+        if id == "minecraft" && containers.iter().any(|row| row["Service"] == "mc" && row["State"] == "running") {
+            game_command(&id, "list").await.ok().and_then(|reply| java_players(&reply))
+        } else { None }
+    };
+    let (stats, players) = tokio::join!(stats, players);
+    let services: Vec<_> = containers.iter().map(|row| {
+        let usage = stats.iter().find(|usage| usage["ID"].as_str()
+            .is_some_and(|short| row["ID"].as_str().is_some_and(|id| id.starts_with(short))));
+        json!({
+            "id": row["ID"], "service": row["Service"], "name": row["Name"], "image": row["Image"],
+            "state": row["State"], "status": row["Status"], "health": row["Health"],
+            "cpu": usage.map(|usage| &usage["CPUPerc"]), "memory": usage.map(|usage| &usage["MemUsage"]),
+        })
+    }).collect();
+    Ok(Json(json!({ "services": services, "players": players })))
+}
+
+#[cfg(test)]
+mod dashboard_tests {
+    use super::*;
+
+    #[test]
+    fn parses_compose_array_and_stream_output() {
+        assert_eq!(ps_rows(r#"[{"State":"running"}]"#).len(), 1);
+        assert_eq!(ps_rows("{\"State\":\"running\"}\n{\"State\":\"exited\"}").len(), 2);
+    }
+
+    #[test]
+    fn parses_minecraft_player_list() {
+        let players = java_players("There are 2 of a max of 20 players online: Alex, Steve").unwrap();
+        assert_eq!(players, json!({ "online": 2, "max": 20, "names": ["Alex", "Steve"] }));
+        assert_eq!(java_players("There are 0 of a max of 20 players online:").unwrap()["names"], json!([]));
+    }
 }
 
 // ---------------- Custom apps the assistant (or owner) defines ----------------

@@ -7,7 +7,7 @@ import { api } from "./api";
 import { Bone, Chip } from "./ui/kit";
 import { toast } from "./ui/toast";
 
-type U = { current: string; date: string; behind: number; commits: { sha: string; subject: string; when: string }[]; running: boolean; log: string };
+type U = { current: string; date: string; behind: number; commits: { sha: string; subject: string; when: string }[]; running: boolean; log: string; rebuild?: boolean };
 
 export default function UpdateCard() {
   const [u, setU] = useState<U | null>(null);
@@ -21,7 +21,14 @@ export default function UpdateCard() {
     // While updating, follow the log; the server restarts at the end, so retry quietly until it's back.
     if (u?.running || starting) timer.current = window.setInterval(() => api<U>("/api/update").then((n) => {
       setU(n);
-      if (!n.running && starting) { setStarting(false); toast.success("Updated", { description: `Now running ${n.current}` }); }
+      if (!n.running && starting) {
+        setStarting(false);
+        if (n.log.split("\n").at(-1)?.includes(`Done. Running ${n.current}`)) {
+          toast.success("Updated", { description: `Now running ${n.current}` });
+        } else {
+          toast.error("Update did not finish", { description: "Check the update log." });
+        }
+      }
     }).catch(() => {}), 2500);
   }, [u?.running, starting]);
 
@@ -36,7 +43,7 @@ export default function UpdateCard() {
     <div className="card">
       <div className="card-head">
         <div className="card-title"><span className="ico-tile sm" style={{ ["--t" as string]: "var(--ss-accent)" }}><ArrowsClockwise size={14} weight="duotone" /></span> Home Server updates</div>
-        {u && <Chip className="end" tone={u.behind ? "accent" : "ok"} icon={u.behind ? <GitCommit size={12} weight="bold" /> : <CheckCircle size={12} weight="bold" />}>{u.behind ? `${u.behind} new` : "Up to date"}</Chip>}
+        {u && <Chip className="end" tone={u.behind || u.rebuild ? "accent" : "ok"} icon={u.behind ? <GitCommit size={12} weight="bold" /> : <CheckCircle size={12} weight="bold" />}>{u.behind ? `${u.behind} new` : u.rebuild ? "Rebuild available" : "Up to date"}</Chip>}
       </div>
       {!u ? <Bone w="40%" /> : (
         <>
@@ -47,7 +54,7 @@ export default function UpdateCard() {
             </ul>
           )}
           <div className="row-gap" style={{ marginTop: 12 }}>
-            <button className="btn primary" disabled={busy || !u.behind} onClick={update}><ArrowsClockwise size={14} weight="bold" className={busy ? "spin" : undefined} /> {busy ? "Updating…" : "Update now"}</button>
+            <button className="btn primary" disabled={busy || !(u.behind || u.rebuild)} onClick={update}><ArrowsClockwise size={14} weight="bold" className={busy ? "spin" : undefined} /> {busy ? "Updating…" : "Update now"}</button>
             <button className="btn ghost" disabled={busy} onClick={load}>Check again</button>
           </div>
           {(busy || u.log) && <pre className="upd-log">{u.log || "Starting…"}</pre>}

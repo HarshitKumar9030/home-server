@@ -150,6 +150,7 @@ function TabView({ browser, tab, onTitle, onOpen }: { browser: string; tab: stri
     const cmd = e.ctrlKey || e.metaKey;
     // Paste from your clipboard into the remote page.
     if (cmd && e.key.toLowerCase() === "v") {
+      if (!navigator.clipboard?.readText) return;
       e.preventDefault();
       try { const t = await navigator.clipboard.readText(); if (t) send("Input.insertText", { text: t }); } catch {}
       return;
@@ -176,7 +177,11 @@ function TabView({ browser, tab, onTitle, onOpen }: { browser: string; tab: stri
         <span className="badge" data-tone={state === "live" ? "ok" : undefined}>{state === "live" ? "Live" : state === "connecting" ? "Connecting" : "Closed"}</span>
       </div>
       <div className="browser-load"><motion.i animate={{ scaleX: loading ? 0.8 : 0, opacity: loading ? 1 : 0 }} transition={{ duration: loading ? 2.5 : 0.25, ease: ARRIVE }} /></div>
-      <div className="browser-view" ref={view} tabIndex={0} onKeyDown={key}>
+      <div className="browser-view" ref={view} tabIndex={0} onKeyDown={key} onPaste={(event) => {
+        event.preventDefault();
+        const text = event.clipboardData.getData("text");
+        if (text) send("Input.insertText", { text });
+      }}>
         <img ref={img} alt="" draggable={false}
           onMouseDown={(e) => { view.current?.focus(); mouse("mousePressed", e); }}
           onMouseUp={(e) => mouse("mouseReleased", e)}

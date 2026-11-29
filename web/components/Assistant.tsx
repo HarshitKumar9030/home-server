@@ -2,11 +2,11 @@
 // The assistant: a streaming Gemini chat that acts on the server, plus a web search agent.
 // Hold send to think harder (Quick, Think, Think deeply map to Gemini thinking levels).
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Copy, Globe, MessageSquarePlus, PanelLeft, Trash2, Workflow } from "lucide-react";
+import { Check, Copy, Download, Globe, Image as ImageIcon, MessageSquarePlus, PanelLeft, Trash2, Workflow } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { dialog, Tooltip } from "./ui/kit";
-import { api } from "./api";
+import { api, copyText } from "./api";
 import { ToolStep, type Step } from "./Steps";
 import { motion, AnimatePresence, ARRIVE } from "./motion";
 import { ChatIllo } from "./Illustrations";
@@ -40,7 +40,7 @@ function HeroText() {
   );
 }
 
-type AiTurn = { role: "ai"; id: number; status: string; detail?: string; steps: Step[]; text: string; error?: string; started: number; elapsed?: number };
+type AiTurn = { role: "ai"; id: number; status: string; detail?: string; steps: Step[]; text: string; error?: string; started: number; elapsed?: number; image?: string; image_model?: string };
 type SearchTurn = { role: "search"; id: number; query: string; status: "searching" | "done"; sources: WebSource[]; answer: string; error?: string };
 type Conv = { id: string; title: string; updated: number; model: string; count: number };
 type Turn = { role: "user"; id: number; text: string; web?: boolean } | AiTurn | SearchTurn;
@@ -71,7 +71,7 @@ function CodeBlock({ children, lang }: { children: string; lang?: string }) {
     <div className="md-codeblock">
       <div className="md-codebar">
         <span>{lang || "text"}</span>
-        <button type="button" onClick={() => navigator.clipboard?.writeText(children).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); })}>
+        <button type="button" onClick={async () => { if (await copyText(children)) { setCopied(true); setTimeout(() => setCopied(false), 1200); } else toast.error("Couldn’t copy code"); }}>
           {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? "Copied" : "Copy"}
         </button>
       </div>
@@ -126,27 +126,39 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [convId, setConvId] = useState<string | null>(null);
   const [convs, setConvs] = useState<Conv[]>([]);
-  const [showList, setShowList] = useState(true);
+  const [desktopList, setDesktopList] = useState(true);
+  const [mobileList, setMobileList] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  const showList = mobile ? mobileList : desktopList;
+  const setShowList = mobile ? setMobileList : setDesktopList;
   const loadConvs = () => api<Conv[]>("/api/conversations").then(setConvs).catch(() => {});
   useEffect(() => {
     loadConvs();
-    try { if (localStorage.getItem("hs-chats-open") === "0") setShowList(false); } catch {}
+    try { if (localStorage.getItem("hs-chats-open") === "0") setDesktopList(false); } catch {}
     try { const last = localStorage.getItem("hs-chat"); if (last) openConv(last); } catch {}
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { try { localStorage.setItem("hs-chats-open", showList ? "1" : "0"); } catch {} }, [showList]);
+  useEffect(() => {
+    const narrow = window.matchMedia("(max-width: 760px)");
+    const sync = () => { setMobile(narrow.matches); setMobileList(false); };
+    sync();
+    narrow.addEventListener("change", sync);
+    return () => narrow.removeEventListener("change", sync);
+  }, []);
+  useEffect(() => { try { localStorage.setItem("hs-chats-open", desktopList ? "1" : "0"); } catch {} }, [desktopList]);
   useEffect(() => { try { if (convId) localStorage.setItem("hs-chat", convId); else localStorage.removeItem("hs-chat"); } catch {} }, [convId]);
 
   const openConv = async (id: string) => {
     if (busy) return;
     try {
-      const c = await api<{ id: string; turns: { role: "user" | "ai"; text: string; steps?: Step[]; error?: string; elapsed?: number }[] }>(`/api/conversations/${id}`);
+      const c = await api<{ id: string; turns: { role: "user" | "ai"; text: string; steps?: Step[]; error?: string; elapsed?: number; image?: string; image_model?: string }[] }>(`/api/conversations/${id}`);
       setConvId(c.id);
+      setMobileList(false);
       setTurns(c.turns.map((t) => t.role === "user"
         ? { role: "user", id: ++seq.current, text: t.text }
-        : { role: "ai", id: ++seq.current, status: t.error ? "error" : "done", steps: t.steps ?? [], text: t.text, error: t.error, started: 0, elapsed: t.elapsed }));
+        : { role: "ai", id: ++seq.current, status: t.error ? "error" : "done", steps: t.steps ?? [], text: t.text, error: t.error, started: 0, elapsed: t.elapsed, image: t.image, image_model: t.image_model }));
     } catch { setConvId(null); }
   };
-  const newChat = () => { if (!busy) { setConvId(null); setTurns([]); } };
+  const newChat = () => { if (!busy) { setConvId(null); setTurns([]); setMobileList(false); } };
   const removeConv = async (c: Conv) => {
     if (!(await dialog.confirm({ title: "Delete this chat?", body: `"${c.title}" will be removed from the server.`, confirm: "Delete", danger: true, icon: <Trash2 size={18} /> }))) return;
     await api(`/api/conversations/${c.id}`, { method: "DELETE" }).catch(() => {});
@@ -154,7 +166,13 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
     loadConvs();
   };
   const [busy, setBusy] = useState(false);
-  const [web, setWeb] = useState(false);
+  const [mode, setMode] = useState<"chat" | "web" | "image">("chat");
+  const [imageModels, setImageModels] = useState<PickerModel[]>([]);
+  const [imageModel, setImageModel] = useState("");
+  const [imageModelsError, setImageModelsError] = useState("");
+  const [imageModelsLoading, setImageModelsLoading] = useState(true);
+  const web = mode === "web";
+  const image = mode === "image";
   const [models, setModels] = useState<PickerModel[]>([]);
   const [model, setModel] = useState<string>("");
   const abort = useRef<AbortController | null>(null);
@@ -169,6 +187,21 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
       setModel(r.models.some((m) => m.id === saved) ? saved : r.default);
     }).catch(() => {});
   }, []);
+  useEffect(() => {
+    if (!image) return;
+    const controller = new AbortController();
+    setImageModelsError("");
+    setImageModelsLoading(true);
+    api<{ id: string; name: string; provider: string }[]>("/api/ai/image-models", { signal: controller.signal }).then((items) => {
+      setImageModels(items.map((item) => ({ ...item, icon: iconFor(item.provider) })));
+      setImageModel((current) => items.some((item) => item.id === current) ? current : items[0]?.id ?? "");
+    }).catch((error: Error) => {
+      if (!controller.signal.aborted) setImageModelsError(error.message);
+    }).finally(() => {
+      if (!controller.signal.aborted) setImageModelsLoading(false);
+    });
+    return () => controller.abort();
+  }, [image]);
   useEffect(() => { try { if (model) localStorage.setItem("hs-model", model); } catch {} }, [model]);
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [turns]);
 
@@ -232,7 +265,41 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
     } finally { setBusy(false); abort.current = null; loadConvs(); }
   };
 
-  const submit = (prompt: string, effort: PromptEffort) => (web ? search(prompt) : chat(prompt, effort));
+  const generate = async (prompt: string) => {
+    if (!imageModel || busy || imageModelsLoading || imageModelsError) return;
+    const id = ++seq.current;
+    const userId = ++seq.current;
+    const started = Date.now();
+    const controller = new AbortController();
+    abort.current = controller;
+    setBusy(true);
+    setTurns((turns) => [...turns,
+      { role: "user", id: userId, text: prompt },
+      { role: "ai", id, status: "generating", text: "", steps: [], started },
+    ]);
+    try {
+      const result = await api<{ id: string; conversation: string; model: string }>("/api/ai/images", {
+        method: "POST", signal: controller.signal,
+        body: JSON.stringify({ prompt, model: imageModel, conversation: convId }),
+      });
+      setConvId(result.conversation);
+      patch<AiTurn>(id, (turn) => ({ ...turn, status: "done", image: result.id, image_model: result.model }));
+    } catch (error) {
+      const stopped = (error as Error).name === "AbortError";
+      patch<AiTurn>(id, (turn) => ({ ...turn, status: stopped ? "done" : "error",
+        error: stopped ? undefined : (error as Error).message, text: stopped ? "Stopped waiting for the image." : "" }));
+    } finally {
+      abort.current = null;
+      setBusy(false);
+      loadConvs();
+    }
+  };
+
+  const submit = (prompt: string, effort: PromptEffort) => {
+    if (image) return generate(prompt);
+    if (web) return search(prompt);
+    return chat(prompt, effort);
+  };
   const pickerModels = useMemo(() => (models.length ? models : model ? [{ id: model, name: model, icon: iconFor(model) }] : []), [models, model]);
 
   const ago = (t: number) => {
@@ -265,11 +332,13 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
               <AnimatePresence initial={false}>
                 {convs.map((c) => (
                   <motion.div key={c.id} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
-                    className="conv" data-active={c.id === convId || undefined} onClick={() => openConv(c.id)}>
+                    className="conv" data-active={c.id === convId || undefined}>
                     {c.id === convId && <motion.span layoutId="conv-pill" className="conv-pill" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
-                    <span className="conv-title">{c.title}</span>
-                    <span className="conv-time">{ago(c.updated)}</span>
-                    <button className="conv-del" aria-label="Delete chat" onClick={(e) => { e.stopPropagation(); removeConv(c); }}><Trash2 size={13} /></button>
+                    <button type="button" className="conv-open" aria-current={c.id === convId ? "true" : undefined} disabled={busy} onClick={() => openConv(c.id)}>
+                      <span className="conv-title">{c.title}</span>
+                      <span className="conv-time">{ago(c.updated)}</span>
+                    </button>
+                    <button className="conv-del" aria-label={`Delete chat: ${c.title}`} disabled={busy} onClick={() => removeConv(c)}><Trash2 size={13} /></button>
                   </motion.div>
                 ))}
               </AnimatePresence>
@@ -286,7 +355,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
               <HeroText />
               <div className="muted">It can inspect, install, fix, search the web and automate. Hold send to think harder; long jobs run as background agents.</div>
               <div className="suggest">
-                {SUGGESTIONS.map((s) => <button key={s} className="btn" onClick={() => chat(s, EFFORTS[0])}>{s}</button>)}
+                {SUGGESTIONS.map((s) => <button key={s} className="btn" onClick={() => { setMode("chat"); chat(s, EFFORTS[0]); }}>{s}</button>)}
               </div>
             </motion.div>
           )}
@@ -307,7 +376,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
               );
               return (
                 <motion.div key={t.id} className="msg-ai" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: ARRIVE }}>
-                  <AiStatus state={t.status} detail={t.detail} elapsed={t.elapsed} states={{ working: { label: "Running", active: true } }} />
+                  <AiStatus state={t.status} detail={t.detail} elapsed={t.elapsed} states={{ working: { label: "Running", active: true }, generating: { label: "Generating image", active: true } }} />
                   <div style={{ marginTop: 6 }}>
                     {t.steps.map((s, j) => s.name === "web_search" && s.result && !("error" in (s.result as object))
                       ? <div key={j} style={{ margin: "8px 0" }}><WebSearch sources={((s.result as { sources?: WebSource[] }).sources) ?? []} status="done" defaultOpen={false} /></div>
@@ -317,6 +386,14 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
                     <button className="btn" style={{ margin: "6px 0 10px", display: "inline-flex" }} onClick={onAgents}><Workflow size={14} /> Open agents</button>
                   )}
                   {t.error && <div className="err" style={{ marginTop: 6 }}>{t.error}</div>}
+                  {t.image && <figure className="generated-image">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/api/ai/images/${t.image}`} alt={`Image generated with ${t.image_model ?? "the assistant"}`} />
+                    <figcaption className="row-gap">
+                      <span className="muted">{t.image_model}</span>
+                      <a className="btn" href={`/api/ai/images/${t.image}`} download><Download size={14} /> Download</a>
+                    </figcaption>
+                  </figure>}
                   {t.text && <motion.div className="md" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4 }}><Markdown text={t.text} /></motion.div>}
                 </motion.div>
               );
@@ -326,19 +403,28 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
         </div>
       </div>
       <div className="composer">
+        {image && (imageModelsError || imageModelsLoading || !imageModels.length) && <p className="muted image-mode-status" role="status">
+          {imageModelsError || (imageModelsLoading ? "Loading image models…" : "Image mode needs a Gemini or OpenAI API key.")}
+        </p>}
         <PromptBox
           className="prompt"
           onSubmit={submit}
           status={busy ? "streaming" : "idle"}
+          disabled={image && (!imageModel || imageModelsLoading || !!imageModelsError) && !busy}
           onStop={() => { if (abort.current) abort.current.abort(); else toast.info("A web search can't be stopped midway"); }}
-          efforts={web ? [EFFORTS[0]] : EFFORTS}
-          placeholder={web ? SEARCH_PLACEHOLDERS : PLACEHOLDERS}
-          hint={web ? null : "Hold to think harder"}
+          efforts={mode === "chat" ? EFFORTS : [EFFORTS[0]]}
+          placeholder={image ? "Describe the image you want" : web ? SEARCH_PLACEHOLDERS : PLACEHOLDERS}
+          hint={mode === "chat" ? "Hold to think harder" : null}
           actions={
             <>
-              {pickerModels.length > 0 && <ModelPicker models={pickerModels} value={model} onChange={setModel} />}
-              <button type="button" className="chip-toggle" data-on={web || undefined} onClick={() => setWeb((w) => !w)} aria-pressed={web}>
+              {image
+                ? imageModels.length > 0 && <ModelPicker models={imageModels} value={imageModel} onChange={setImageModel} />
+                : pickerModels.length > 0 && <ModelPicker models={pickerModels} value={model} onChange={setModel} />}
+              <button type="button" className="chip-toggle" data-on={web || undefined} onClick={() => setMode(web ? "chat" : "web")} disabled={busy} aria-pressed={web}>
                 <Globe size={14} /> Search the web
+              </button>
+              <button type="button" className="chip-toggle" data-on={image || undefined} onClick={() => setMode(image ? "chat" : "image")} disabled={busy} aria-pressed={image}>
+                <ImageIcon size={14} /> Create image
               </button>
             </>
           }

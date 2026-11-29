@@ -2,10 +2,11 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Box, Camera, Code2, Download, ExternalLink, Film, FolderSync, Gamepad2, Home as HomeIcon, KeyRound,
-  Activity, Play, RefreshCw, ScrollText, Shield, Square, SquareTerminal, Cloud, LayoutGrid, Settings2,
+  Activity, Play, Shield, Square, SquareTerminal, Cloud, LayoutGrid, Settings2,
   Network as NetIcon, Plug, Globe, Monitor, Zap,
 } from "lucide-react";
 import { api } from "./api";
+import AppDashboard from "./AppDashboard";
 import { toast } from "./ui/toast";
 import { DeleteButton } from "./ui/delete-button";
 import { Modal, motion, AnimatePresence, Item, item, Stagger } from "./motion";
@@ -37,8 +38,7 @@ export default function Apps() {
   const [setup, setSetup] = useState<App | null>(null);
   const [opts, setOpts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
-  const [out, setOut] = useState<{ title: string; text: string } | null>(null);
-  const [mcCmd, setMcCmd] = useState("");
+  const [managed, setManaged] = useState<string | null>(null);
 
   const load = () => api<{ apps: App[]; lan_ip: string | null; docker: boolean }>("/api/apps").then(setData).catch(() => {});
   useEffect(() => { load(); const t = setInterval(load, 6000); return () => clearInterval(t); }, []);
@@ -48,26 +48,28 @@ export default function Apps() {
   const host = data?.lan_ip ?? (typeof location !== "undefined" ? location.hostname : "server");
 
   const run = async (a: App, action: string) => {
-    setBusy(a.id + action);
+    setBusy(`${a.id}/${action}`);
     const labels: Record<string, [string, string]> = {
+      restart: [`Restarting ${a.name}…`, `${a.name} restarted`],
       start: [`Starting ${a.name}…`, `${a.name} is running`], stop: [`Stopping ${a.name}…`, `${a.name} stopped`],
       update: [`Updating ${a.name}…`, `${a.name} is up to date`], uninstall: [`Removing ${a.name}…`, `${a.name} removed, data kept`],
     };
+    const [loading, success] = labels[action] ?? [`${action}…`, "Done"];
     try {
-      if (action === "logs") {
-        const r = await api<string>(`/api/apps/${a.id}/${action}`, { method: "POST" });
-        setOut({ title: `${a.name} logs`, text: r });
-      } else {
-        const [loading, success] = labels[action] ?? [`${action}…`, "Done"];
-        await toast.promise(api<string>(`/api/apps/${a.id}/${action}`, { method: "POST" }), { loading, success, error: (e) => (e as Error).message });
-      }
-    } catch (e) { if (action === "logs") toast.error(`Couldn't load ${a.name} logs`, { description: (e as Error).message }); }
-    setBusy(""); load();
+      await toast.promise(api<string>(`/api/apps/${a.id}/${action}`, { method: "POST" }), {
+        loading, success, error: (error) => (error as Error).message,
+      });
+    } catch {
+      // The toast shows the API error.
+    } finally {
+      setBusy("");
+      await load();
+    }
   };
 
   /** One click: installs with the defaults. The gear opens the options first. */
   const install = async (a: App, options: Record<string, string> = Object.fromEntries(a.options.map((o) => [o.key, o.default]))) => {
-    setSetup(null); setBusy(a.id + "install");
+    setSetup(null); setBusy(`${a.id}/install`);
     await toast.promise(api(`/api/apps/${a.id}/install`, { method: "POST", body: JSON.stringify({ options }) }), {
       loading: `Installing ${a.name}…`, success: `${a.name} is running on port ${a.port}`, error: (e) => `${a.name}: ${(e as Error).message}`,
     }, { description: "Pulling images can take a few minutes." }).catch(() => {});
@@ -75,6 +77,10 @@ export default function Apps() {
   };
 
   if (!data) return <div className="stack"><div className="tabs" style={{ width: 520, height: 38 }} /><GridSkeleton count={9} /></div>;
+
+  const selected = data.apps.find((app) => app.id === managed && app.installed);
+  if (selected) return <AppDashboard key={selected.id} app={selected} icon={<AppIcon a={selected} />}
+    host={host} busy={!!busy} close={() => setManaged(null)} action={(verb) => run(selected, verb)} />;
 
   const running = data.apps.filter((a) => a.running).length;
 
@@ -95,7 +101,7 @@ export default function Apps() {
       <AnimatePresence mode="wait">
         <Stagger key={cat} className="grid g3" gap={0.03}>
           {shown.map((a) => {
-            const working = busy.startsWith(a.id);
+            const working = busy.startsWith(`${a.id}/`);
             const addr = a.web ? `http://${host}:${a.port}` : `${host}:${a.port}`;
             return (
               <Item key={a.id} variants={item} className="card app-card">
@@ -136,22 +142,10 @@ export default function Apps() {
                   {a.installed && !a.running && <button className="btn primary" disabled={working} onClick={() => run(a, "start")}><Play size={14} /> Start</button>}
                   {a.installed && a.running && <button className="btn" disabled={working} onClick={() => run(a, "stop")}><Square size={13} /> Stop</button>}
                   {a.installed && <>
-                    <Tooltip label="Logs"><button className="btn ghost icon" aria-label="Logs" onClick={() => run(a, "logs")}><ScrollText size={14} /></button></Tooltip>
-                    <Tooltip label="Pull the latest image"><button className="btn ghost icon" aria-label="Update" disabled={working} onClick={() => run(a, "update")}><RefreshCw size={14} /></button></Tooltip>
+                    <button className="btn" onClick={() => setManaged(a.id)}><Settings2 size={14} /> Manage</button>
                     <Tooltip label="Uninstall, keeps data"><DeleteButton className="app-delete" onConfirm={() => run(a, "uninstall")} /></Tooltip>
                   </>}
                 </div>
-                {a.id === "minecraft" && a.running && (
-                  <form className="row-gap" style={{ marginTop: 12, flexWrap: "nowrap" }} onSubmit={async (e) => {
-                    e.preventDefault(); if (!mcCmd.trim()) return;
-                    try { const r = await api<string>("/api/apps/minecraft/command", { method: "POST", body: JSON.stringify({ command: mcCmd }) }); toast.success(`/${mcCmd}`, { description: r.trim() || "Done." }); }
-                    catch (er) { toast.error("Command failed", { description: (er as Error).message }); }
-                    setMcCmd("");
-                  }}>
-                    <SquareTerminal size={14} color="var(--ss-icon)" />
-                    <input className="input" style={{ height: 30 }} placeholder="Console: whitelist add Steve" value={mcCmd} onChange={(e) => setMcCmd(e.target.value)} />
-                  </form>
-                )}
               </Item>
             );
           })}
@@ -186,9 +180,6 @@ export default function Apps() {
             </div>
           </form>
         )}
-      </Modal>
-      <Modal open={!!out} onClose={() => setOut(null)}>
-        {out && <><div className="card-head" style={{ padding: "12px 16px", margin: 0 }}><div className="card-title"><ScrollText size={14} /> {out.title}</div></div><pre>{out.text || "No output."}</pre></>}
       </Modal>
     </div>
   );

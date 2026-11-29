@@ -3,8 +3,8 @@
 
 use crate::AppState;
 use axum::{
-    extract::{Request, State},
-    http::StatusCode,
+    extract::{ConnectInfo, Request, State},
+    http::{header, HeaderMap, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
     Json,
@@ -13,6 +13,7 @@ use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use rand::RngCore;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use std::net::SocketAddr;
 
 const COOKIE: &str = "hs_session";
 const TTL_SECS: i64 = 60 * 60 * 24 * 7;
@@ -52,16 +53,20 @@ pub struct Login {
     password: String,
 }
 
-pub async fn login(State(s): State<AppState>, jar: CookieJar, Json(body): Json<Login>) -> Response {
+pub async fn login(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, jar: CookieJar, Json(body): Json<Login>) -> Response {
     // Small delay blunts brute force over the public tunnel.
     tokio::time::sleep(std::time::Duration::from_millis(400)).await;
     let pw = s.password.read().await.clone();
     if pw.is_empty() || !constant_eq(body.password.as_bytes(), pw.as_bytes()) {
         return (StatusCode::UNAUTHORIZED, "invalid password").into_response();
     }
+    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let forwarded_https = headers.get("x-forwarded-proto").is_some_and(|value| value == "https");
+    let insecure = std::env::var("HS_INSECURE_COOKIE").is_ok()
+        || (!forwarded_https && crate::local_access::direct_lan(peer, host, s.config.bind));
     let cookie = Cookie::build((COOKIE, make_session(&s.config.session_secret)))
         .http_only(true)
-        .secure(std::env::var("HS_INSECURE_COOKIE").is_err())
+        .secure(!insecure)
         .same_site(SameSite::Strict)
         .path("/")
         .max_age(time_dur(TTL_SECS))

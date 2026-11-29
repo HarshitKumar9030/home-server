@@ -1,4 +1,7 @@
 mod access;
+mod local_access;
+mod images;
+mod gmail;
 mod conversations;
 mod update;
 mod agents;
@@ -24,7 +27,7 @@ use axum::{
     routing::{get, post},
     Router,
 };
-use std::{net::SocketAddr, sync::Arc};
+use std::{net::SocketAddr, path::{Path, PathBuf}, sync::Arc, time::Duration};
 use tower_http::{compression::CompressionLayer, services::ServeDir, services::ServeFile};
 
 #[derive(Clone)]
@@ -45,17 +48,17 @@ pub struct Config {
     pub vnc_addr: String,
     pub web_dir: String,
     pub nas_root: String,
-    pub bind: String,
+    pub bind: SocketAddr,
 }
 
 impl Config {
-    fn from_env() -> Self {
+    fn from_env() -> anyhow::Result<Self> {
         let get = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
         let password = get("HS_PASSWORD", "");
         if password.is_empty() {
             tracing::warn!("HS_PASSWORD is not set; refusing all logins until it is");
         }
-        Self {
+        Ok(Self {
             session_secret: get("HS_SECRET", &auth::random_token()),
             password,
             gemini_key: get("GEMINI_API_KEY", ""),
@@ -63,8 +66,8 @@ impl Config {
             vnc_addr: get("HS_VNC_ADDR", "127.0.0.1:5901"),
             web_dir: get("HS_WEB_DIR", "../web/out"),
             nas_root: get("HS_NAS_ROOT", "/srv/nas"),
-            bind: get("HS_BIND", "127.0.0.1:8080"),
-        }
+            bind: get("HS_BIND", "127.0.0.1:8080").parse()?,
+        })
     }
 }
 
@@ -75,7 +78,10 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into()))
         .init();
 
-    let config = Arc::new(Config::from_env());
+    let mut config = Config::from_env()?;
+    config.bind = local_access::listen_address(config.bind).await;
+    let listener = tokio::net::TcpListener::bind(config.bind).await?;
+    let config = Arc::new(config);
     let state = AppState {
         config: config.clone(),
         agents: agents::Registry::default(),
@@ -107,6 +113,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/power/:action", post(extra::power))
         .route("/api/apps", get(apps::list))
         .route("/api/apps/minecraft/command", post(apps::mc_command))
+        .route("/api/apps/:id/details", get(apps::details))
+        .route("/api/apps/:id/console", post(apps::console))
         .route("/api/apps/:id/install", post(apps::install))
         .route("/api/apps/:id/:action", post(apps::action))
         .route("/api/browsers", get(browsers::list).post(browsers::create))
@@ -119,6 +127,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/conversations", get(conversations::list))
         .route("/api/conversations/:id", get(conversations::get).patch(conversations::rename).delete(conversations::delete))
         .route("/api/update", get(update::status).post(update::start))
+        .route("/api/system/local-access", get(local_access::status).post(local_access::change))
         .route("/api/access", get(access::status))
         .route("/api/access/cloudflare", post(access::cloudflare))
         .route("/api/access/funnel", post(access::funnel))
@@ -129,6 +138,11 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/ai/stream", post(gemini::stream))
         .route("/api/ai/models", get(gemini::models))
         .route("/api/ai/search", post(gemini::search))
+        .route("/api/ai/image-models", get(images::models))
+        .route("/api/ai/images", post(images::generate))
+        .route("/api/ai/images/:id", get(images::get))
+        .route("/api/gmail/drafts", get(gmail::list))
+        .route("/api/gmail/drafts/:id", post(gmail::send).delete(gmail::discard))
         .route("/api/notifications", get(notify::list).delete(notify::clear))
         .route("/api/notifications/read", post(notify::read_all))
         .route("/api/todos", get(todos::list).post(todos::add).delete(todos::clear_done))
@@ -154,9 +168,60 @@ async fn main() -> anyhow::Result<()> {
         .layer(CompressionLayer::new())
         .with_state(state);
 
-    let addr: SocketAddr = config.bind.parse()?;
-    tracing::info!("Home Server listening on http://{addr}");
-    let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, app).await?;
+    tracing::info!(address = %listener.local_addr()?, "Home Server listening");
+    let (stopping, signal) = tokio::sync::oneshot::channel();
+    let server = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            let _ = stopping.send(());
+        });
+    let server_future = std::future::IntoFuture::into_future(server);
+    tokio::pin!(server_future);
+    tokio::select! {
+        result = &mut server_future => result?,
+        _ = signal => {
+            tracing::info!("Stopping Home Server");
+            if let Ok(result) = tokio::time::timeout(Duration::from_secs(12), &mut server_future).await {
+                result?;
+            }
+        }
+    }
     Ok(())
+}
+
+async fn shutdown_signal() {
+    let interrupt = tokio::signal::ctrl_c();
+    #[cfg(unix)]
+    {
+        if let Ok(mut terminate) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            tokio::select! {
+                _ = interrupt => {},
+                _ = terminate.recv() => {},
+            }
+            return;
+        }
+    }
+    let _ = interrupt.await;
+}
+
+fn data_dir() -> PathBuf {
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| "/tmp".into()))
+        .join(".local/share/home-server")
+}
+
+async fn write_state(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use tokio::io::AsyncWriteExt;
+    let parent = path.parent().expect("app state has a parent directory");
+    tokio::fs::create_dir_all(parent).await?;
+    let tmp = parent.join(format!(".{}.tmp", uuid::Uuid::new_v4()));
+    let result = async {
+        let mut file = tokio::fs::OpenOptions::new().create_new(true).write(true).mode(0o600).open(&tmp).await?;
+        file.write_all(bytes).await?;
+        file.sync_all().await?;
+        tokio::fs::rename(&tmp, path).await
+    }.await;
+    if result.is_err() {
+        let _ = tokio::fs::remove_file(&tmp).await;
+    }
+    result
 }
