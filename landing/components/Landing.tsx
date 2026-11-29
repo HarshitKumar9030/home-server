@@ -1,6 +1,6 @@
 "use client";
 
-import { animate, motion, useInView, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
+import { AnimatePresence, animate, motion, useInView, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   IconArrowRight, IconBrandGithub, IconBrain, IconBrowser, IconCheck, IconCircleCheckFilled, IconCloud, IconCopy,
@@ -11,6 +11,8 @@ import { HorizonGradient } from "@/components/rare/horizon-gradient/HorizonGradi
 import { DiagonalBeams } from "@/components/rare/diagonal-beams/DiagonalBeams";
 import { StackTrace, type StackFrame } from "@/components/rare/StackTrace";
 import { SleepStages, type SleepNight, type SleepSegment } from "@/components/rare/SleepStages";
+import { Marquee } from "@/components/rare/Marquee";
+import { SilkCloth } from "@/components/rare/silk-cloth/SilkCloth";
 import { AssistantDemo } from "@/components/demos/AssistantDemo";
 import { AppsDemo } from "@/components/demos/AppsDemo";
 import { TunnelDemo } from "@/components/demos/TunnelDemo";
@@ -80,18 +82,45 @@ const LINKS = [
 
 function Nav() {
   const [hover, setHover] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   return (
     <motion.header className="nav" initial={{ y: -30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.7, ease: EASE, delay: 0.2 }}>
-      <nav className="nav-in" onMouseLeave={() => setHover(null)} aria-label="Sections">
-        <a href="#top" className="nav-brand"><img src="/images/icon.svg" alt="" width={22} height={22} />Home Server</a>
-        {LINKS.map(([l, h]) => (
-          <a key={h} href={h} className="nav-link" onMouseEnter={() => setHover(h)}>
-            {hover === h && <motion.span layoutId="nav-pill" className="nav-pill" transition={{ type: "spring", duration: 0.4, bounce: 0.1 }} />}
-            {l}
-          </a>
-        ))}
-        <a href={REPO} className="btn btn-primary btn-sm"><IconBrandGithub size={16} />GitHub</a>
-      </nav>
+      <div className="nav-box">
+        <nav className="nav-in" onMouseLeave={() => setHover(null)} aria-label="Sections">
+          <a href="#top" className="nav-brand"><img src="/images/icon.svg" alt="" width={22} height={22} />Home Server</a>
+          {LINKS.map(([l, h]) => (
+            <a key={h} href={h} className="nav-link" onMouseEnter={() => setHover(h)}>
+              {hover === h && <motion.span layoutId="nav-pill" className="nav-pill" transition={{ type: "spring", duration: 0.4, bounce: 0.1 }} />}
+              {l}
+            </a>
+          ))}
+          <a href={REPO} className="btn btn-primary btn-sm nav-gh"><IconBrandGithub size={16} />GitHub</a>
+          <button className="nav-burger" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+            <motion.span animate={open ? { rotate: 45, y: 4 } : { rotate: 0, y: 0 }} transition={{ duration: 0.3, ease: EASE }} />
+            <motion.span animate={open ? { rotate: -45, y: -4 } : { rotate: 0, y: 0 }} transition={{ duration: 0.3, ease: EASE }} />
+          </button>
+        </nav>
+        <AnimatePresence initial={false}>
+          {open && (
+            <motion.div
+              className="nav-sheet"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ type: "spring", duration: 0.4, bounce: 0 }}
+            >
+              <div className="nav-sheet-in">
+                {LINKS.map(([l, h], i) => (
+                  <motion.a key={h} href={h} onClick={() => setOpen(false)} initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 + i * 0.04, duration: 0.3, ease: EASE }}>
+                    {l}
+                  </motion.a>
+                ))}
+                <a href={REPO} className="btn btn-primary btn-sm" style={{ marginTop: 8, justifyContent: "center" }}><IconBrandGithub size={16} />GitHub</a>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </motion.header>
   );
 }
@@ -151,16 +180,13 @@ const APPS: [string, typeof IconCube][] = [
   ["AdGuard Home", IconShieldLock], ["Home Assistant", IconHome], ["VS Code", IconCode], ["Ollama", IconBrain], ["Uptime Kuma", IconGauge],
 ];
 
-function Marquee() {
-  const items = [...APPS, ...APPS];
+function AppStrip() {
   return (
-    <div className="marquee" aria-label="Apps you can install">
-      <div className="marquee-track">
-        {items.map(([n, I], i) => (
-          <span key={i} className="marquee-item" aria-hidden={i >= APPS.length || undefined}><I size={17} stroke={1.6} />{n}</span>
-        ))}
-      </div>
-    </div>
+    <Marquee speed={34} gap={44} fade={96} onHover="slow" draggable className="app-strip">
+      {APPS.map(([n, I]) => (
+        <span key={n} className="app-strip-item"><I size={18} stroke={1.5} />{n}</span>
+      ))}
+    </Marquee>
   );
 }
 
@@ -396,7 +422,10 @@ function Install() {
     try { await navigator.clipboard.writeText(INSTALL); setCopied(true); setTimeout(() => setCopied(false), 1600); } catch {}
   };
   return (
-    <section id="install" className="wrap" style={{ paddingTop: 150, maxWidth: 820 }}>
+    <section id="install" className="install">
+      <SilkCloth folds={0.7} sheen={0.8} style={{ position: "absolute", inset: 0 }} />
+      <div className="install-shade" />
+      <div className="wrap install-in">
       <div style={{ textAlign: "center" }}>
         <Reveal><span className="eyebrow">Install</span></Reveal>
         <Reveal delay={0.05}><h2 className="h2" style={{ marginTop: 12 }}>Ten minutes on Ubuntu Server.</h2></Reveal>
@@ -418,6 +447,7 @@ function Install() {
           ))}</code></pre>
         </div>
       </Reveal>
+      </div>
     </section>
   );
 }
@@ -452,7 +482,7 @@ export function Landing() {
       <Nav />
       <main>
         <Hero />
-        <div style={{ marginTop: 40 }}><Marquee /></div>
+        <div style={{ marginTop: 40 }}><AppStrip /></div>
         <Stats />
         <Feature
           id="assistant"

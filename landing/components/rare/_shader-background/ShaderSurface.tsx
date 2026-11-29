@@ -167,6 +167,25 @@ vec3 paletteRamp(float x) {
   return col;
 }
 
+// the palette ramp blended in LCh: lightness, chroma and hue each eased on their own, hue the short
+// way round, so a blend between two hues stays vivid instead of greying through the middle
+vec3 paletteRampLch(float x) {
+  float f = clamp(x, 0.0, 1.0) * float(u_count - 1);
+  vec3 a = u_colors[0];
+  vec3 lch = vec3(a.x, length(a.yz), atan(a.z, a.y));
+  for (int i = 0; i < ${MAX_COLORS - 1}; i++) {
+    if (i >= u_count - 1) break;
+    float s = clamp(f - float(i), 0.0, 1.0);
+    s = s * s * (3.0 - 2.0 * s);
+    vec3 b = u_colors[i + 1];
+    vec3 nb = vec3(b.x, length(b.yz), atan(b.z, b.y));
+    float dh = nb.z - lch.z;
+    dh -= 6.2831853 * floor((dh + 3.14159265) / 6.2831853);
+    lch = vec3(mix(lch.x, nb.x, s), mix(lch.y, nb.y, s), lch.z + dh * s);
+  }
+  return vec3(lch.x, lch.y * cos(lch.z), lch.y * sin(lch.z));
+}
+
 // distance from the pointer in px; smear stretches it back along the last move, so a moving
 // pointer leaves a short comet
 float pointerDist(vec2 frag, float smear) {
