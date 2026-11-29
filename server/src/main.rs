@@ -27,7 +27,7 @@ use axum::{
     routing::{get, post},
     Router,
 };
-use std::{net::SocketAddr, path::{Path, PathBuf}, sync::Arc, time::Duration};
+use std::{net::SocketAddr, path::{Path, PathBuf}, process::ExitCode, sync::Arc, time::Duration};
 use tower_http::{compression::CompressionLayer, services::ServeDir, services::ServeFile};
 
 #[derive(Clone)]
@@ -38,6 +38,7 @@ pub struct AppState {
     pub history: history::Shared,
     pub notes: notify::Shared,
     pub password: Arc<tokio::sync::RwLock<String>>,
+    pub restart: Option<tokio::sync::watch::Sender<bool>>,
 }
 
 pub struct Config {
@@ -72,7 +73,9 @@ impl Config {
 }
 
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn main() -> anyhow::Result<ExitCode> {
+    // systemd supplies INVOCATION_ID on service startup. Read it before .env.
+    let supervised = std::env::var_os("INVOCATION_ID").is_some_and(|id| !id.is_empty());
     let _ = dotenvy::dotenv();
     tracing_subscriber::fmt()
         .with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into()))
@@ -82,6 +85,7 @@ async fn main() -> anyhow::Result<()> {
     config.bind = local_access::listen_address(config.bind).await;
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     let config = Arc::new(config);
+    let (restart, mut restart_requested) = tokio::sync::watch::channel(false);
     let state = AppState {
         config: config.clone(),
         agents: agents::Registry::default(),
@@ -89,6 +93,7 @@ async fn main() -> anyhow::Result<()> {
         history: Default::default(),
         notes: notify::load(),
         password: Arc::new(tokio::sync::RwLock::new(config.password.clone())),
+        restart: supervised.then_some(restart),
     };
     notify::spawn_watch(state.clone());
     history::spawn(state.clone());
@@ -169,24 +174,40 @@ async fn main() -> anyhow::Result<()> {
         .with_state(state);
 
     tracing::info!(address = %listener.local_addr()?, "Home Server listening");
-    let (stopping, signal) = tokio::sync::oneshot::channel();
+    let (stopping, mut signal) = tokio::sync::oneshot::channel();
     let server = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(async move {
-            shutdown_signal().await;
-            let _ = stopping.send(());
+            let restart = tokio::select! {
+                biased;
+                _ = shutdown_signal() => false,
+                requested = restart_requested.wait_for(|pending| *pending), if supervised => requested.is_ok(),
+            };
+            let _ = stopping.send(restart);
         });
     let server_future = std::future::IntoFuture::into_future(server);
     tokio::pin!(server_future);
-    tokio::select! {
-        result = &mut server_future => result?,
-        _ = signal => {
-            tracing::info!("Stopping Home Server");
+    let restart = tokio::select! {
+        biased;
+        reason = &mut signal => {
+            let restart = reason.unwrap_or(false);
+            if restart {
+                tracing::info!("Restarting Home Server to apply the listening address");
+            } else {
+                tracing::info!("Stopping Home Server");
+            }
             if let Ok(result) = tokio::time::timeout(Duration::from_secs(12), &mut server_future).await {
                 result?;
             }
+            restart
         }
-    }
-    Ok(())
+        result = &mut server_future => {
+            result?;
+            signal.try_recv().unwrap_or(false)
+        }
+    };
+    // Earlier installations restart on any failure. Updated units classify this
+    // exit as successful and still restart explicitly.
+    Ok(if restart { ExitCode::from(75) } else { ExitCode::SUCCESS })
 }
 
 async fn shutdown_signal() {

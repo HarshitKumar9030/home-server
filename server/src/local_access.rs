@@ -87,8 +87,16 @@ pub async fn change(
     Json(req): Json<Change>,
 ) -> Result<Json<Value>, ApiError> {
     let _guard = CHANGE.lock().await;
-    let path = path();
-    let previous = tokio::fs::read(&path).await.ok();
+    if state
+        .restart
+        .as_ref()
+        .is_some_and(|restart| *restart.borrow())
+    {
+        return Err((
+            StatusCode::CONFLICT,
+            "Home Server is already restarting.".into(),
+        ));
+    }
     let mode = if req.enabled { "lan" } else { "loopback" };
     let ip = if req.enabled {
         Ipv4Addr::UNSPECIFIED
@@ -101,23 +109,14 @@ pub async fn change(
             json!({ "bind": target.to_string(), "restarting": false }),
         ));
     }
-    crate::write_state(&path, mode.as_bytes())
+    let restart = state.restart.as_ref().ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "Start Home Server as a systemd service to change its listening address from the dashboard.".into(),
+    ))?;
+    crate::write_state(&path(), mode.as_bytes())
         .await
         .map_err(storage_error)?;
-    let restart = tokio::process::Command::new("sudo")
-        .args(["-n", "systemctl", "restart", "home-server", "--no-block"])
-        .output()
-        .await;
-    if !matches!(restart, Ok(ref output) if output.status.success()) {
-        if let Some(bytes) = previous {
-            crate::write_state(&path, &bytes)
-                .await
-                .map_err(storage_error)?;
-        } else {
-            tokio::fs::remove_file(&path).await.map_err(storage_error)?;
-        }
-        return Err((StatusCode::SERVICE_UNAVAILABLE, "Couldn’t restart the Home Server system service. Check that it was installed with deploy/install.sh.".into()));
-    }
+    restart.send_replace(true);
     Ok(Json(
         json!({ "bind": target.to_string(), "restarting": true }),
     ))

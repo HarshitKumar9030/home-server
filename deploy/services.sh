@@ -25,6 +25,8 @@ EnvironmentFile="$ROOT/server/.env"
 Environment="SHELL=/bin/bash" "HOME=$HOME" "XDG_RUNTIME_DIR=/run/user/$USER_UID" "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$USER_UID/bus"
 ExecStart="$ROOT/server/target/release/home-server"
 Restart=on-failure
+SuccessExitStatus=75
+RestartForceExitStatus=75
 RestartSec=2s
 KillMode=mixed
 TimeoutStopSec=20s
