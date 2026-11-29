@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   IconArrowRight, IconBrandGithub, IconBrain, IconBrowser, IconCheck, IconCircleCheckFilled, IconCloud, IconCopy,
   IconCube, IconDeviceDesktop, IconGauge, IconHome, IconMovie, IconPalette, IconPhoto,
-  IconShieldLock, IconTerminal2, IconBattery3, IconListDetails, IconRefresh, IconCode,
+  IconShieldLock, IconTerminal2, IconBattery3, IconListDetails, IconRefresh, IconCode, IconStarFilled,
 } from "@tabler/icons-react";
 import { HorizonGradient } from "@/components/rare/horizon-gradient/HorizonGradient";
 import { DiagonalBeams } from "@/components/rare/diagonal-beams/DiagonalBeams";
@@ -24,6 +24,42 @@ import { FilesDemo } from "@/components/demos/FilesDemo";
 const EASE = [0.22, 1, 0.36, 1] as const;
 const BLOG = "https://www.harshit.page/scrawl/building-my-own-home-server";
 const REPO = "https://github.com/HarshitKumar9030/home-server";
+
+/* ---------- GitHub stars ---------- */
+
+/** Star count from the public GitHub API, cached for an hour in the browser. */
+function useStars() {
+  const [stars, setStars] = useState<number | null>(null);
+  useEffect(() => {
+    const KEY = "hs-stars";
+    try {
+      const c = JSON.parse(localStorage.getItem(KEY) || "null");
+      if (c && Date.now() - c.t < 3600_000) { setStars(c.n); return; }
+    } catch {}
+    fetch("https://api.github.com/repos/HarshitKumar9030/home-server")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (typeof d?.stargazers_count !== "number") return;
+        setStars(d.stargazers_count);
+        try { localStorage.setItem(KEY, JSON.stringify({ n: d.stargazers_count, t: Date.now() })); } catch {}
+      })
+      .catch(() => {});
+  }, []);
+  return stars;
+}
+
+function Stars({ n }: { n: number | null }) {
+  return (
+    <AnimatePresence>
+      {n !== null && (
+        <motion.span className="stars" initial={{ opacity: 0, width: 0 }} animate={{ opacity: 1, width: "auto" }} transition={{ duration: 0.4, ease: EASE }}>
+          <IconStarFilled size={12} />
+          {n >= 1000 ? `${(n / 1000).toFixed(1)}k` : n}
+        </motion.span>
+      )}
+    </AnimatePresence>
+  );
+}
 
 /* ---------- motion helpers ---------- */
 
@@ -86,6 +122,7 @@ const LINKS = [
 const NAV = [...LINKS, ["Blog", BLOG]] as const;
 
 function Nav() {
+  const stars = useStars();
   const [hover, setHover] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   return (
@@ -99,7 +136,7 @@ function Nav() {
               {l}
             </a>
           ))}
-          <a href={REPO} className="btn btn-primary btn-sm nav-gh"><IconBrandGithub size={16} />GitHub</a>
+          <a href={REPO} className="btn btn-primary btn-sm nav-gh"><IconBrandGithub size={16} />GitHub<Stars n={stars} /></a>
           <button className="nav-burger" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             <motion.span animate={open ? { rotate: 45, y: 4 } : { rotate: 0, y: 0 }} transition={{ duration: 0.3, ease: EASE }} />
             <motion.span animate={open ? { rotate: -45, y: -4 } : { rotate: 0, y: 0 }} transition={{ duration: 0.3, ease: EASE }} />
@@ -131,6 +168,7 @@ function Nav() {
 }
 
 function Hero() {
+  const stars = useStars();
   const ref = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
   const lift = useTransform(scrollYProgress, [0, 1], [0, -80]);
@@ -174,7 +212,7 @@ function Hero() {
           </motion.p>
           <motion.div className="cta" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: EASE, delay: 0.85 }}>
             <a className="btn btn-primary" href="#install">Install in one command <IconArrowRight size={16} /></a>
-            <a className="btn btn-ghost" href={REPO}><IconBrandGithub size={17} /> Star on GitHub</a>
+            <a className="btn btn-ghost" href={REPO}><IconBrandGithub size={17} /> Star on GitHub<Stars n={stars} /></a>
           </motion.div>
         </motion.div>
         <motion.div
@@ -492,6 +530,7 @@ function Install() {
 }
 
 function Footer() {
+  const stars = useStars();
   return (
     <footer className="foot">
       <div className="wrap foot-in">
@@ -505,8 +544,9 @@ function Footer() {
         </nav>
       </div>
       <div className="wrap foot-base">
-        <span>Powered by <a href="https://folioo.tech" target="_blank" rel="noopener">Folioo</a></span>
-        <span>Made by <a href="https://harshit.page" target="_blank" rel="noopener">Harshit</a></span>
+        <span>Made by <a href="https://harshit.page" target="_blank" rel="noopener">Harshit</a> <i>(harshit.page)</i></span>
+        <span>Powered by <a href="https://folioo.tech" target="_blank" rel="noopener">Folioo</a> <i>(folioo.tech)</i></span>
+        <span className="foot-gh"><a href={REPO}>GitHub</a><Stars n={stars} /></span>
       </div>
       <motion.div className="foot-mark" aria-hidden initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 1.1, ease: EASE }}>
         Home Server

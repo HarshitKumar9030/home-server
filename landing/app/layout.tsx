@@ -8,8 +8,9 @@ const description =
   "A self-hosted dashboard with a Rust core: live stats, a NAS, one-click apps like Minecraft and Jellyfin, a browser terminal and desktop, and an AI assistant that runs your server. Works behind CGNAT.";
 
 export const metadata: Metadata = {
-  // Set SITE_URL at build time (e.g. https://home.example.com) so social previews get absolute image URLs
-  metadataBase: process.env.SITE_URL ? new URL(process.env.SITE_URL) : undefined,
+  // Social previews need absolute image URLs; override with SITE_URL when hosting elsewhere
+  metadataBase: new URL(process.env.SITE_URL ?? "https://homeserver.harshit.page"),
+  alternates: { canonical: "/" },
   title,
   description,
   icons: { icon: "/images/icon.svg" },
