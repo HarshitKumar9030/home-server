@@ -1,0 +1,1 @@
+{ "name": "Home Server", "short_name": "Home Server", "start_url": "/", "display": "standalone", "background_color": "#08080a", "theme_color": "#08080a", "icons": [{ "src": "/images/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
