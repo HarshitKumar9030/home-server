@@ -1,13 +1,13 @@
 "use client";
 // NAS file explorer: breadcrumb path, search, sort, list or grid view, type-coloured icons,
 // drag a file anywhere on it to upload, inline actions on hover, and a trash that's recoverable.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownAZ, ArrowLeft, CalendarClock, ChevronRight, Download, File, FileArchive, FileAudio, FileCode,
   FileImage, FileText, FileVideo, Folder, FolderPlus, HardDrive, LayoutGrid, List, Pencil, Ruler, Search, Upload, X,
 } from "lucide-react";
 import { api, fmtBytes } from "./api";
-import { AnimatePresence, motion, ARRIVE } from "./motion";
+import { AnimatePresence, motion, ARRIVE, Modal } from "./motion";
 import { Folder as FolderArt } from "./ui/folder";
 import { Dropzone } from "./ui/dropzone";
 import { dialog, Select, Tabs, Tooltip, Bone } from "./ui/kit";
@@ -26,6 +26,12 @@ const KINDS: [RegExp, string, typeof File, string][] = [
   [/^(js|ts|tsx|rs|py|sh|json|ya?ml|toml|go|c|cpp|html|css)$/, "code", FileCode, "#0ea5e9"],
   [/^(txt|md|pdf|docx?|xlsx?|pptx?|odt|csv)$/, "doc", FileText, "#ef4444"],
 ];
+function previewKind(name: string) {
+  const suffix = ext(name);
+  if (/^(jpg|jpeg|png|gif|webp|avif|bmp)$/.test(suffix)) return "image";
+  if (/^(mp3|m4a|wav|ogg|opus|flac)$/.test(suffix)) return "audio";
+  if (/^(mp4|m4v|webm|ogv)$/.test(suffix)) return "video";
+}
 function kindOf(it: Item) {
   if (it.dir) return { label: "Folder", Icon: Folder, color: "var(--ss-accent)" };
   const e = ext(it.name);
@@ -51,6 +57,16 @@ const when = (iso: string | null) => {
 };
 
 export default function FileExplorer({ folderColor }: { folderColor: "black" | "white" | "pink" }) {
+  const [preview, setPreview] = useState<{ name: string; path: string; kind: "image" | "audio" | "video" }>();
+  const previewTrigger = useRef<HTMLElement | null>(null);
+  const previewClose = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!preview) return;
+    previewClose.current?.focus();
+    const trigger = previewTrigger.current;
+    return () => trigger?.focus();
+  }, [preview]);
+  const [previewError, setPreviewError] = useState(false);
   const [path, setPath] = useState("");
   const [items, setItems] = useState<Item[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -72,7 +88,20 @@ export default function FileExplorer({ folderColor }: { folderColor: "black" | "
   useEffect(() => { setLoaded(false); setQ(""); load(path); }, [path, load]);
 
   const join = (n: string) => (path ? `${path}/${n}` : n);
-  const open = (it: Item) => (it.dir ? setPath(join(it.name)) : (location.href = `/api/files/download?path=${encodeURIComponent(join(it.name))}`));
+  const open = (item: Item) => {
+    const file = join(item.name);
+    if (item.dir) { setPath(file); return; }
+    const kind = previewKind(item.name);
+    if (kind) {
+      previewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setPreviewError(false);
+      setPreview({ name: item.name, path: encodeURIComponent(file), kind });
+    } else {
+      location.href = `/api/files/download?path=${encodeURIComponent(file)}`;
+    }
+  };
+  const source = preview ? `/api/files/preview?path=${preview.path}` : undefined;
+
   const op = async (body: object) => {
     try { await api("/api/files", { method: "POST", body: JSON.stringify(body) }); load(); }
     catch (e) { toast.error("That didn't work", { description: (e as Error).message }); throw e; }
@@ -167,7 +196,9 @@ export default function FileExplorer({ folderColor }: { folderColor: "black" | "
                 return (
                   <motion.div key={it.name} layout className="fx-row" role="button" tabIndex={0}
                     initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.3, ease: ARRIVE, delay: Math.min(k, 14) * 0.015 } }}
-                    onDoubleClick={() => open(it)} onKeyDown={(e) => e.key === "Enter" && open(it)} onClick={(e) => { if (it.dir && (e.target as HTMLElement).closest(".fx-name")) open(it); }}>
+                    onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest(".fx-name, .fx-row-actions")) open(it); }}
+                    onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(it); } }}
+                    onClick={(e) => { if (e.detail === 1 && (e.target as HTMLElement).closest(".fx-name")) { e.currentTarget.focus(); open(it); } }}>
                     <span className="fx-name">
                       <Glyph it={it} />
                       <span className="fx-title"><span className="strong">{it.name}</span><small>{kind.label}</small></span>
@@ -186,7 +217,7 @@ export default function FileExplorer({ folderColor }: { folderColor: "black" | "
           ) : (
             <motion.div key={`grid-${path}`} className="fx-grid" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
               {shown.map((it, k) => (
-                <motion.button key={it.name} type="button" className="fx-tile" onDoubleClick={() => open(it)} onClick={() => it.dir && open(it)}
+                <motion.button key={it.name} type="button" className="fx-tile" onClick={() => open(it)}
                   initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1, transition: { duration: 0.3, ease: ARRIVE, delay: Math.min(k, 18) * 0.015 } }}>
                   <Glyph it={it} size={44} />
                   <span className="fx-tile-name">{it.name}</span>
@@ -211,6 +242,20 @@ export default function FileExplorer({ folderColor }: { folderColor: "black" | "
           <span style={{ fontSize: 12.5 }}>Drag files onto this card, or use Upload.</span>
         </div>
       )}
+
+      <Modal open={!!preview} onClose={() => setPreview(undefined)}>
+        {preview && <section className="file-preview" role="dialog" aria-modal="true" aria-label={preview.name}>
+          <div className="row-gap file-preview-head">
+            <strong>{preview.name}</strong>
+            <a className="btn" href={`/api/files/download?path=${preview.path}`}><Download size={14} /> Download</a>
+            <button ref={previewClose} type="button" className="btn ghost icon" aria-label="Close preview" onClick={() => setPreview(undefined)}><X size={16} /></button>
+          </div>
+          {previewError && <p className="err" role="alert">This file could not be previewed. You can still download it.</p>}
+          {preview.kind === "image" && <img src={source} alt={preview.name} onError={() => setPreviewError(true)} />}
+          {preview.kind === "audio" && <audio src={source} aria-label={preview.name} controls preload="metadata" onError={() => setPreviewError(true)} />}
+          {preview.kind === "video" && <video src={source} aria-label={preview.name} controls playsInline preload="metadata" onError={() => setPreviewError(true)} />}
+        </section>}
+      </Modal>
 
       <div className="fx-foot">
         <span>{items.filter((i) => i.dir).length} folders · {files.length} files · {fmtBytes(used)}</span>

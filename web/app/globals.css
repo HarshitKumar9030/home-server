@@ -728,3 +728,11 @@ html, body { overflow-x: clip; }
 .prompt [data-slot="model-picker"] { max-width: 100%; flex-shrink: 0; min-width: 0; }
 .prompt [data-slot="model-picker"] > button { max-width: 100%; }
 .conv-open { display: flex; align-items: center; min-width: 0; flex: 1; gap: 8px; padding: 0; cursor: pointer; text-align: start; background: none; border: 0; color: inherit; }
+
+.file-preview { padding: 16px; min-width: 0; }
+.file-preview-head { margin-bottom: 12px; }
+.file-preview-head strong { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.file-preview img, .file-preview video { display: block; max-width: 100%; max-height: 65vh; margin-inline: auto; border-radius: var(--ss-radius-lg); }
+.file-preview audio { width: 100%; }
+.assistant-reveal { margin-top: 12px; max-width: 520px; background: var(--ss-well); }
+.file-preview { max-height: 80vh; overflow: auto; }

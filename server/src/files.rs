@@ -80,6 +80,27 @@ pub async fn download(State(s): State<AppState>, Query(q): Query<PathQ>) -> Resu
         .into_response())
 }
 
+pub async fn preview(State(s): State<AppState>, Query(q): Query<PathQ>, request: axum::extract::Request) -> Result<Response, ApiErr> {
+    let path = resolve(&s.config.nas_root, &q.path)?;
+    let mime = match path.extension().and_then(|ext| ext.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+        "jpg" | "jpeg" => "image/jpeg", "png" => "image/png", "gif" => "image/gif",
+        "webp" => "image/webp", "avif" => "image/avif", "bmp" => "image/bmp",
+        "mp3" => "audio/mpeg", "m4a" => "audio/mp4", "wav" => "audio/wav",
+        "ogg" | "opus" => "audio/ogg", "flac" => "audio/flac",
+        "mp4" | "m4v" => "video/mp4", "webm" => "video/webm", "ogv" => "video/ogg",
+        _ => return Err((StatusCode::UNSUPPORTED_MEDIA_TYPE, "This file type cannot be previewed.".into())),
+    };
+    if !tokio::fs::metadata(&path).await.is_ok_and(|metadata| metadata.is_file()) {
+        return Err((StatusCode::NOT_FOUND, "File not found.".into()));
+    }
+    let mut response = tower_http::services::ServeFile::new(path).try_call(request).await.map_err(ise)?.into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, header::HeaderValue::from_static(mime));
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, header::HeaderValue::from_static("nosniff"));
+    headers.insert(header::CACHE_CONTROL, header::HeaderValue::from_static("private, no-store"));
+    Ok(response)
+}
+
 pub async fn upload(State(s): State<AppState>, Query(q): Query<PathQ>, mut mp: Multipart) -> Result<Json<Value>, ApiErr> {
     use tokio::io::AsyncWriteExt;
     let dir = resolve(&s.config.nas_root, &q.path)?;

@@ -41,11 +41,16 @@ pub struct Session {
 }
 fn yes() -> bool { true }
 
+static LAUNCH: Mutex<()> = Mutex::const_new(());
 static INDEX: Mutex<()> = Mutex::const_new(());
 
 fn data_dir() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
     PathBuf::from(home).join(".local/share/home-server/browsers")
+}
+fn snap_profiles() -> PathBuf {
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| "/tmp".into()))
+        .join("snap/chromium/common/home-server-browsers")
 }
 fn index_path() -> PathBuf { data_dir().join("sessions.json") }
 fn unit(id: &str) -> String { format!("hs-browser-{id}") }
@@ -69,6 +74,7 @@ async fn update<T>(f: impl FnOnce(&mut Vec<Session>) -> T) -> Result<T, ApiErr> 
 }
 
 async fn chromium() -> Option<String> {
+    if tokio::fs::try_exists("/snap/bin/chromium").await.unwrap_or(false) { return Some("/snap/bin/chromium".into()); }
     for c in ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"] {
         if !crate::extra::sh("which", &[c]).await.trim().is_empty() { return Some(c.into()); }
     }
@@ -85,7 +91,20 @@ async fn user_agent(bin: &str) -> String {
 
 async fn launch(s: &Session) -> Result<(), ApiErr> {
     let bin = chromium().await.ok_or_else(|| (StatusCode::NOT_IMPLEMENTED, "Chromium is not installed. Run: sudo snap install chromium".to_string()))?;
-    let profile = data_dir().join(&s.id);
+    let _launch = LAUNCH.lock().await;
+    if !load().await.iter().any(|entry| entry.id == s.id && entry.keep_alive) { return Ok(()); }
+    let unit_name = unit(&s.id);
+    let active = crate::extra::sh("systemctl", &["--user", "is-active", &unit_name]).await;
+    if matches!(active.trim(), "active" | "activating" | "deactivating") { return Ok(()); }
+    let legacy = data_dir().join(&s.id);
+    let profile = if bin == "/snap/bin/chromium" {
+        let profile = snap_profiles().join(&s.id);
+        if !profile.exists() && legacy.exists() {
+            tokio::fs::create_dir_all(snap_profiles()).await.map_err(ise)?;
+            tokio::fs::rename(&legacy, &profile).await.map_err(|e| ise(format!("Could not migrate Chromium profile: {e}")))?;
+        }
+        profile
+    } else { legacy };
     tokio::fs::create_dir_all(&profile).await.map_err(ise)?;
     let ua = user_agent(&bin).await;
     let _ = tokio::process::Command::new("systemctl").args(["--user", "reset-failed", &unit(&s.id)]).output().await;
@@ -208,9 +227,12 @@ pub async fn create(Json(r): Json<NewReq>) -> Result<Json<Value>, ApiErr> {
 }
 
 pub async fn remove(Path(id): Path<String>) -> Result<StatusCode, ApiErr> {
+    let _launch = LAUNCH.lock().await;
+    if !load().await.iter().any(|s| s.id == id) { return Err(nf()); }
     let _ = tokio::process::Command::new("systemctl").args(["--user", "stop", &unit(&id)]).output().await;
     update(|all| all.retain(|s| s.id != id)).await?;
     let _ = tokio::fs::remove_dir_all(data_dir().join(&id)).await;
+    let _ = tokio::fs::remove_dir_all(snap_profiles().join(&id)).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -223,6 +245,7 @@ pub async fn start(Path(id): Path<String>) -> Result<&'static str, ApiErr> {
 
 /// Stop to free memory; tabs and profile are kept for the next start.
 pub async fn stop(Path(id): Path<String>) -> Result<&'static str, ApiErr> {
+    let _launch = LAUNCH.lock().await;
     let s = update(|all| all.iter_mut().find(|s| s.id == id).map(|s| { s.keep_alive = false; s.clone() })).await?.ok_or_else(nf)?;
     if let Some(t) = targets(s.port).await {
         let urls: Vec<String> = t.iter().filter_map(|x| x["url"].as_str().map(String::from)).collect();

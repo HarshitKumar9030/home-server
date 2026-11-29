@@ -17,6 +17,7 @@ import { WebSearch, WebSearchAnswer, WebSearchCitation, type WebSource } from ".
 import { toast } from "./ui/toast";
 import { BrandIcon, providerBrand } from "./ui/kit";
 import { Cpu } from "@phosphor-icons/react";
+import GridReveal from "./ui/grid-reveal";
 import ShatterText from "./ui/shatter-text";
 import { useReducedMotion } from "motion/react";
 
@@ -40,7 +41,7 @@ function HeroText() {
   );
 }
 
-type AiTurn = { role: "ai"; id: number; status: string; detail?: string; steps: Step[]; text: string; error?: string; started: number; elapsed?: number; image?: string; image_model?: string };
+type AiTurn = { role: "ai"; id: number; status: string; detail?: string; steps: Step[]; text: string; error?: string; started: number; elapsed?: number; image?: string; image_model?: string; revealFinished?: boolean };
 type SearchTurn = { role: "search"; id: number; query: string; status: "searching" | "done"; sources: WebSource[]; answer: string; error?: string };
 type Conv = { id: string; title: string; updated: number; model: string; count: number };
 type Turn = { role: "user"; id: number; text: string; web?: boolean } | AiTurn | SearchTurn;
@@ -386,9 +387,13 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
                     <button className="btn" style={{ margin: "6px 0 10px", display: "inline-flex" }} onClick={onAgents}><Workflow size={14} /> Open agents</button>
                   )}
                   {t.error && <div className="err" style={{ marginTop: 6 }}>{t.error}</div>}
+                  {(t.status === "generating" || (t.image && t.started > 0 && !t.revealFinished)) && (
+                    <GridReveal className="assistant-reveal" src={t.image ? `/api/ai/images/${t.image}` : null}
+                      alt={t.image ? "Generated image" : undefined} onError={() => patch<AiTurn>(t.id, (turn) => ({ ...turn, revealFinished: true }))} onRevealComplete={() => patch<AiTurn>(t.id, (turn) => ({ ...turn, revealFinished: true }))} caption={t.image ? "Revealing image" : "Generating image"} />
+                  )}
                   {t.image && <figure className="generated-image">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/api/ai/images/${t.image}`} alt={`Image generated with ${t.image_model ?? "the assistant"}`} />
+                    {(!t.started || t.revealFinished) && <img src={`/api/ai/images/${t.image}`} alt={`Image generated with ${t.image_model ?? "the assistant"}`} />}
                     <figcaption className="row-gap">
                       <span className="muted">{t.image_model}</span>
                       <a className="btn" href={`/api/ai/images/${t.image}`} download><Download size={14} /> Download</a>
@@ -404,7 +409,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
       </div>
       <div className="composer">
         {image && (imageModelsError || imageModelsLoading || !imageModels.length) && <p className="muted image-mode-status" role="status">
-          {imageModelsError || (imageModelsLoading ? "Loading image models…" : "Image mode needs a Gemini or OpenAI API key.")}
+          {imageModelsError || (imageModelsLoading ? "Loading image models…" : "Image mode needs a Gemini, OpenAI, or xAI API key.")}
         </p>}
         <PromptBox
           className="prompt"

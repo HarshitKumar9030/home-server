@@ -25,8 +25,10 @@ const OPENAI: &[(&str, &str)] = &[
     ("gpt-image-2.5-sunburst", "GPT Image 2.5 Sunburst"),
 ];
 
-async fn openai_key() -> String {
-    if let Ok(key) = std::env::var("OPENAI_IMAGE_API_KEY") {
+const XAI: &[(&str, &str)] = &[("grok-imagine-image-2.0", "Grok Imagine Image 2.0")];
+
+async fn image_key(variable: &str, provider_url: &str) -> String {
+    if let Ok(key) = std::env::var(variable) {
         if !key.trim().is_empty() {
             return key;
         }
@@ -34,9 +36,7 @@ async fn openai_key() -> String {
     crate::providers::load()
         .await
         .into_iter()
-        .find(|p| {
-            p.base_url.trim_end_matches('/') == "https://api.openai.com/v1" && !p.api_key.is_empty()
-        })
+        .find(|p| p.base_url.trim_end_matches('/') == provider_url && !p.api_key.is_empty())
         .map(|p| p.api_key)
         .unwrap_or_default()
 }
@@ -45,7 +45,20 @@ pub async fn models(State(state): State<crate::AppState>) -> Json<Vec<Value>> {
     let mut models = Vec::new();
     for (available, list, provider) in [
         (!state.config.gemini_key.is_empty(), GEMINI, "Google Gemini"),
-        (!openai_key().await.is_empty(), OPENAI, "OpenAI"),
+        (
+            !image_key("OPENAI_IMAGE_API_KEY", "https://api.openai.com/v1")
+                .await
+                .is_empty(),
+            OPENAI,
+            "OpenAI",
+        ),
+        (
+            !image_key("XAI_API_KEY", "https://api.x.ai/v1")
+                .await
+                .is_empty(),
+            XAI,
+            "xAI",
+        ),
     ] {
         if available {
             models.extend(
@@ -112,7 +125,7 @@ pub async fn generate(
                 "generationConfig": {"responseModalities": ["IMAGE"]}
             }))
     } else if OPENAI.iter().any(|(id, _)| *id == req.model) {
-        let key = openai_key().await;
+        let key = image_key("OPENAI_IMAGE_API_KEY", "https://api.openai.com/v1").await;
         if key.is_empty() {
             return Err(unconfigured());
         }
@@ -120,6 +133,15 @@ pub async fn generate(
             .post("https://api.openai.com/v1/images/generations")
             .bearer_auth(key)
             .json(&json!({"model": req.model, "prompt": prompt, "output_format": "png"}))
+    } else if XAI.iter().any(|(id, _)| *id == req.model) {
+        let key = image_key("XAI_API_KEY", "https://api.x.ai/v1").await;
+        if key.is_empty() {
+            return Err(unconfigured());
+        }
+        client
+            .post("https://api.x.ai/v1/images/generations")
+            .bearer_auth(key)
+            .json(&json!({"model": req.model, "prompt": prompt, "response_format": "b64_json"}))
     } else {
         return Err((StatusCode::BAD_REQUEST, "Unknown image model.".into()));
     };

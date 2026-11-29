@@ -26,10 +26,10 @@
 ## Features
 
 - **AI assistant** that runs commands, edits files, installs apps and schedules jobs, showing every step. Gemini built in; add Ollama, OpenRouter, OpenAI, Grok or any OpenAI-compatible model. Saved chats with markdown.
-- **NAS** over Samba, with a file browser, drag-and-drop upload, undoable trash and SMART drive health.
+- **NAS** over Samba, with a file browser, drag-and-drop upload, inline image and media previews, undoable trash and SMART drive health.
 - **One-click apps**: Minecraft, Jellyfin, Immich, Nextcloud, Vaultwarden, AdGuard Home, Home Assistant and more, each a Docker Compose app that keeps its data.
 - **App dashboards** with container status, CPU and memory, logs and controls. Minecraft Java has a live player list and world-save action. Java and Bedrock both have a console.
-- **Image generation** inside saved assistant chats via Gemini or OpenAI.
+- **Image generation** inside saved assistant chats via Gemini, OpenAI, or xAI.
 - **Gmail outbox** for assistant and agent drafts, with a dashboard review and send action.
 - **Local and remote access** over IPv4 on your LAN, or behind CGNAT through Tailscale or a Cloudflare Tunnel.
 - **Terminal, desktop and browser** in the dashboard: a real shell, XFCE over noVNC and RDP, and a persistent remote Chromium.
@@ -94,7 +94,7 @@ The dashboard and TigerVNC run as systemd system services at boot in either mode
 
 ## Image generation
 
-Select **Create image** in the assistant, choose an image model, and describe what you want. Images are stored on the server with the chat and can be downloaded from the conversation. Gemini uses the configured `GEMINI_API_KEY`. OpenAI uses a configured OpenAI provider on System or `OPENAI_IMAGE_API_KEY` in `server/.env`. Your provider may require image-model access and billing.
+Select **Create image** in the assistant, choose an image model, and describe what you want. Images are stored on the server with the chat and can be downloaded from the conversation. Gemini uses the configured `GEMINI_API_KEY`. OpenAI uses a configured OpenAI provider on System or `OPENAI_IMAGE_API_KEY` in `server/.env`. For Grok Imagine, add the Grok provider with an xAI key in System or set `XAI_API_KEY` in `server/.env` and restart. Your provider may require image-model access and billing.
 
 ## Gmail for the assistant
 

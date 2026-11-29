@@ -107,6 +107,7 @@ async fn main() -> anyhow::Result<ExitCode> {
         .route("/api/history", get(history::get))
         .route("/api/nas", get(files::nas))
         .route("/api/files", get(files::list).post(files::op))
+        .route("/api/files/preview", get(files::preview))
         .route("/api/files/download", get(files::download))
         .route("/api/files/upload", post(files::upload).layer(axum::extract::DefaultBodyLimit::disable()))
         .route("/api/docker", get(extra::containers))
