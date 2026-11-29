@@ -1,37 +1,52 @@
-# home-server
+<p align="center">
+  <img src="landing/public/og.png" alt="Home Server: your old laptop, now a home server" width="100%" />
+</p>
 
-**Home Server**: an AI-native dashboard for a home server, with a Rust core and a Next.js UI.
-Powered by Folioo. Made by [Harshit](https://harshit.page).
+<h1 align="center">Home Server</h1>
 
-- **Overview**: live CPU, per-core load, memory, disks, network, temperature, battery
-- **Assistant**: streams live from Gemini with a status line (Thinking, Researching, Running, Writing), a model picker that lists the models your key can use, and hold-to-think-harder sending (Quick, Think, Think deeply). It can run commands, read and write files, search the web and add to your to-do list
-- **More AI models**: besides Gemini, add any OpenAI-compatible provider (Ollama, LM Studio, OpenRouter, OpenAI, Groq, Anthropic, ...) on the System page, or ask the assistant to install and register one. Their models appear in the model picker and get the same tools
-- **A capable agent**: beyond commands and files it can call HTTP APIs, add AI providers, remember facts across chats, create persistent scheduled tasks (systemd timers), add any Docker Compose app to the Apps page, and send you notifications
-- **Web search agent**: Gemini grounded with Google Search, with source cards and inline citations; the assistant and background agents can call it too
-- **Notifications**: a bell for agents finishing, apps installed, a nearly full disk, heat, memory, running on battery and failed services, each also shown as a toast
-- **To-do list** on the overview, shared with the assistant
-- **Agents**: Gemini spawns background agents (or you do) for long jobs like "install Jellyfin with Docker", with a live step log and a stop button
-- **Terminal**: a real PTY shell in the browser (xterm.js over WebSocket)
-- **Desktop**: your XFCE session in the browser (noVNC over the same tunnel); native RDP through xrdp
-- **Storage (NAS)**: file manager over `/srv/nas` with drag-and-drop upload, download, rename and a recoverable trash; Samba shares for every device on your network; drive list with SMART health
-- **History graphs**: CPU, memory, network, disk I/O and temperature sampled every 5 s, kept for 24 h, with a scrubbable chart
-- **Containers**: Docker containers with state, ports, CPU and memory, start/stop/restart and logs
-- **Logs**: live journald viewer filtered by unit, level and text
-- **Network**: Wi-Fi signal, interfaces, Tailscale devices, Cloudflare Tunnel status, listening ports
-- **System**: pending apt updates (upgrade via an agent), reboot and shutdown, light and dark themes
-- **Apps**: one-click Docker apps (Minecraft Java and Bedrock with a live console, Jellyfin, Nextcloud, Immich, Vaultwarden, Uptime Kuma, AdGuard Home, Home Assistant, VS Code, qBittorrent, Syncthing); start, stop, update, logs, uninstall that keeps data
-- **Browser**: headless Chromium sessions on the server, streamed into the dashboard; they keep running (downloads, logins) after you close the tab or restart the dashboard, and resume with their profile
-- **Services / Processes**: systemd units with start, stop and restart, plus the top processes
+<p align="center">
+  Turn a spare laptop into a NAS, an app host and a remote desktop, run by an AI assistant.<br />
+  No static IP. No port forwarding.
+</p>
 
-## Layout
+<p align="center">
+  <a href="https://homeserver.harshit.page">Website</a> ·
+  <a href="https://www.harshit.page/scrawl/building-my-own-home-server">The build story</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
+
+<p align="center">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-ff4f8b" />
+  <img alt="Rust" src="https://img.shields.io/badge/core-Rust-000000?logo=rust" />
+  <img alt="Next.js" src="https://img.shields.io/badge/UI-Next.js-000000?logo=nextdotjs" />
+  <img alt="Ubuntu" src="https://img.shields.io/badge/runs%20on-Ubuntu%20Server-E95420?logo=ubuntu&logoColor=white" />
+</p>
+
+## Features
+
+- **AI assistant** that runs commands, edits files, installs apps and schedules jobs, showing every step. Gemini built in; add Ollama, OpenRouter, OpenAI, Grok or any OpenAI-compatible model. Saved chats with markdown.
+- **NAS** over Samba, with a file browser, drag-and-drop upload, undoable trash and SMART drive health.
+- **One-click apps**: Minecraft, Jellyfin, Immich, Nextcloud, Vaultwarden, AdGuard Home, Home Assistant and more, each a Docker Compose app that keeps its data.
+- **Remote access** behind CGNAT through Tailscale or a Cloudflare Tunnel on your own domain.
+- **Terminal, desktop and browser** in the dashboard: a real shell, XFCE over noVNC and RDP, and a persistent remote Chromium.
+- **Monitoring**: live stats, 24 hours of history, containers, services, logs and alerts for heat, full disks and running on battery.
+- **One-click updates** that keep settings, files, apps and chats.
+
+## How it works
 
 ```
-server/   Rust (axum) core: API, auth, PTY, VNC bridge, Gemini tool loop, agents
-web/      Next.js app, statically exported and served by the Rust binary
-deploy/   install.sh (build + systemd + VNC + xrdp), tunnel.sh (Tailscale / Cloudflare)
+server/   Rust (axum) core: API, auth, terminal, VNC bridge, AI tool loop, agents
+web/      Next.js dashboard, statically exported and served by the Rust binary
+deploy/   install, update, NAS, desktop and tunnel scripts
+landing/  homeserver.harshit.page, a separate Next.js app
 ```
 
-## Install on the server
+One Rust binary serves the API, the terminal, the desktop bridge and the UI, and listens on `127.0.0.1:8080` only. Everything public goes through an outbound tunnel.
+
+Built and tested on a 6-year-old laptop: 8th-gen Intel Core i5, 16 GB of RAM, Ubuntu Server.
+
+## Quick start
 
 ```bash
 git clone https://github.com/HarshitKumar9030/home-server.git && cd home-server
@@ -66,13 +81,9 @@ It pulls, rebuilds and restarts in place. Settings, files, apps and chats are ke
 ./deploy/desktop.sh headless   # or: ./deploy/desktop.sh local
 ```
 
-## Landing page
-
-A static product page lives in `landing/` (open `landing/index.html`, or host the folder anywhere).
-
 ## Reach it from anywhere (no static IP, no port forwarding)
 
-The Airtel router sits behind CGNAT, so nothing inbound works. Both options connect outbound:
+Most home internet sits behind CGNAT, so nothing can connect in. Every option here connects outbound:
 
 | | Command | Gives you |
 |---|---|---|
@@ -86,10 +97,6 @@ For the token route: in Cloudflare Zero Trust create a tunnel, add a public host
 
 The terminal and desktop work in the browser through any of these. Use both: Tailscale for SSH and RDP, Cloudflare for the dashboard on devices that don't have Tailscale.
 
-## Design
-
-The UI follows the Stageshow design language: one warm neutral family, five inks and a single blue accent, status colors only for status, depth from surface steps on dark, 12px insets, sentence case, and one big number per card. The overview chart scrubs like the chart-scrub example: a hairline and dot follow the pointer and the headline value follows the point under it.
-
 ## Security
 
 The dashboard is a root-capable shell on the internet. Use a long password; sessions are signed, HttpOnly, Secure and SameSite=Strict cookies. For extra safety, put **Cloudflare Access** (free) in front of the named tunnel. The AI runs as your user, and only has `sudo` if you allow passwordless sudo. Service controls use `sudo -n systemctl`, so add a sudoers rule if you want them to work:
@@ -98,9 +105,20 @@ The dashboard is a root-capable shell on the internet. Use a long password; sess
 youruser ALL=(root) NOPASSWD: /usr/bin/systemctl start *, /usr/bin/systemctl stop *, /usr/bin/systemctl restart *
 ```
 
-## Develop
+## Development
 
 ```bash
-cd server && cp .env.example .env && HS_INSECURE_COOKIE=1 cargo run
-cd web && npm install && npm run dev   # http://localhost:3000, proxies /api to :8080
+cd server && cp .env.example .env && HS_INSECURE_COOKIE=1 cargo run   # API on :8080
+cd web && npm install && npm run dev                                 # http://localhost:3000, proxies /api to :8080
+cd landing && npm install && npm run dev                             # http://localhost:3100
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and conventions.
+
+## Contributing
+
+Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first, and report security issues privately as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE) © [Harshit](https://harshit.page). Powered by [Folioo](https://folioo.tech).
