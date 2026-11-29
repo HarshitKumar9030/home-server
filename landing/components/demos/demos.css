@@ -93,3 +93,6 @@
 .dm-apps .ss-stage[data-layout="compact"] .ap-tile:nth-child(n+5) { display: none; }
 .dm-apps .ss-stage[data-layout="compact"] .ap-sub { display: none; }
 .dm-apps .ss-stage[data-layout="compact"] .ap-tile { padding: 12px; }
+
+/* Status as quiet text with a small dot, not a filled pill */
+.dm .ss-badge[data-tone="success"] { background: transparent; padding: 0; height: auto; color: var(--ss-text); font-weight: 500; box-shadow: none; }

@@ -416,10 +416,10 @@ function Bento() {
 }
 
 const SHOTS = [
-  ["overview-dark.jpg", "Overview: live CPU, memory, disk and network", 1440, 696],
-  ["assistant.jpg", "The assistant with saved chats, tables and code", 1270, 760],
-  ["apps.jpg", "Apps in the pink theme", 1440, 762],
-  ["system.jpg", "Updates, AI providers and schedules", 1012, 524],
+  ["overview-dark.jpg", "Overview", "Live stats and history", 1440, 696],
+  ["assistant.jpg", "Assistant", "Saved chats with markdown", 1270, 760],
+  ["apps.jpg", "Apps", "One-click installs", 1440, 762],
+  ["system.jpg", "System", "Updates, models and schedules", 1012, 524],
 ] as const;
 
 function Gallery() {
@@ -434,10 +434,10 @@ function Gallery() {
         <Reveal delay={0.05}><h2 className="h2" style={{ marginTop: 12, marginBottom: 40 }}>Built to be lived in.</h2></Reveal>
       </div>
       <motion.div className="gallery" style={{ x: reduced ? 0 : x }}>
-        {SHOTS.map(([src, cap, w, h]) => (
+        {SHOTS.map(([src, name, cap, w, h]) => (
           <figure key={src} className="shot">
-            <img src={`/images/${src}`} alt={cap} width={w} height={h} loading="lazy" />
-            <figcaption>{cap}</figcaption>
+            <div className="shot-img"><img src={`/images/${src}`} alt={`${name}: ${cap}`} width={w} height={h} loading="lazy" /></div>
+            <figcaption><b>{name}</b><span>{cap}</span></figcaption>
           </figure>
         ))}
       </motion.div>
