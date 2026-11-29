@@ -135,7 +135,7 @@ function Hero() {
     <section className="hero" id="top" ref={ref}>
       <HorizonGradient
         direction="top"
-        colors={["#050507", "#0b0610", "#240a1f", "#6e1846", "#cf3a76", "#ff9cc0"]}
+        colors={["#050507", "#14081a", "#4a0f36", "#c22e6b", "#ff8db5", "#ffe1ec"]}
         curve={1.1}
         reach={1.1}
         bulge={0.25}
