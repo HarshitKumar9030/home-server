@@ -7,7 +7,8 @@ import { toast } from "./ui/toast";
 import { Bone, Chip, CopyChip, Tabs, dialog } from "./ui/kit";
 
 type Service = { id: string; service: string; name: string; image: string; state: string; health: string; cpu: string | null; memory: string | null };
-type Details = { endpoint?: { port: number; protocol: string } | null; services: Service[]; players: { online: number; max: number; names: string[] } | null };
+type Details = { endpoint?: { port: number; protocol: string; bind?: string } | null;
+  game_status?: { state: "ready" | "refused" | "no_reply" | "timeout"; version?: string } | null; services: Service[]; players: { online: number; max: number; names: string[] } | null };
 type App = { id: string; name: string; about: string; running: boolean; installed: boolean; web: boolean; port: number };
 type View = "overview" | "logs" | "console";
 type Action = "start" | "stop" | "restart" | "update";
@@ -28,10 +29,36 @@ export default function AppDashboard({ app, icon, host, lanHost, tailscaleHost, 
   const [configuring, setConfiguring] = useState(false);
   const [sending, setSending] = useState(false);
   const [replies, setReplies] = useState<{ command: string; result: string; error?: boolean }[]>([]);
+  const endpoint = details?.endpoint;
+  const bind = endpoint?.bind;
+  const wildcard = bind === "0.0.0.0" || !bind;
+  const addressOn = (ip?: string | null) => endpoint && ip && (wildcard || bind === ip) ? `${ip}:${endpoint.port}` : null;
   const addr = game
-    ? lanHost && details?.endpoint ? `${lanHost}:${details.endpoint.port}` : null
+    ? addressOn(lanHost)
     : app.web ? `http://${host}:${app.port}` : `${host}:${app.port}`;
-  const tailscaleAddress = game && tailscaleHost && details?.endpoint ? `${tailscaleHost}:${details.endpoint.port}` : null;
+  const tailscaleAddress = game ? addressOn(tailscaleHost) : null;
+  const ping = details?.game_status;
+  const loopback = bind?.startsWith("127.") || bind === "::1";
+  const boundAddress = game && endpoint && bind && !wildcard && bind !== "::" && !loopback && !addr && !tailscaleAddress
+    ? `${bind.includes(":") ? `[${bind}]` : bind}:${endpoint.port}` : null;
+  const canJoinFromNetwork = !!(addr || tailscaleAddress || boundAddress);
+  let gameMessage = "Start the server to check its join address.";
+  if (app.running) {
+    if (!details) gameMessage = error ? "Couldn’t check the game port. See Logs for more information." : "Checking the game port…";
+    else if (!endpoint) gameMessage = "Docker has no published game port. Check Logs or change the host port.";
+    else if (loopback) gameMessage = "The game port is bound to localhost. Players on other devices cannot join through it.";
+    else if (java && ping?.state === "ready") {
+      gameMessage = `Java server-list ping passed from Home Server${ping.version ? ` · ${ping.version}` : ""}. ${canJoinFromNetwork ? "Use the join address shown above." : `The published port is ${endpoint.port}/TCP on ${bind ?? "the server"}.`}`;
+    } else if (java && ping?.state === "refused") {
+      gameMessage = "The host port refused the game connection. Wait for world startup, then check Logs if this continues.";
+    } else if (java && ping?.state === "timeout") {
+      gameMessage = "The game-port check timed out. Check Logs for startup errors.";
+    } else if (java && ping?.state === "no_reply") {
+      gameMessage = "The port did not return a Minecraft Java status reply. Restart to enable server-list status, then check Logs.";
+    } else {
+      gameMessage = `${java ? "Java Edition" : "Bedrock Edition"} · ${endpoint.port}/${endpoint.protocol.toUpperCase()}. ${canJoinFromNetwork ? "Use the address shown above." : "Match the published bind address on your game client."}`;
+    }
+  }
   const canConfigure = game || app.id === "code-server";
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
@@ -137,6 +164,7 @@ export default function AppDashboard({ app, icon, host, lanHost, tailscaleHost, 
         <div className="row-gap">
           {addr && <CopyChip value={addr} icon={<Server size={12} />} />}
           {tailscaleAddress && <CopyChip value={tailscaleAddress} icon={<Server size={12} />} />}
+          {boundAddress && <CopyChip value={boundAddress} icon={<Server size={12} />} />}
           {app.running && app.web && addr && <a className="btn primary" href={addr} target="_blank" rel="noopener"><ExternalLink size={14} /> Open app</a>}
           {app.running
             ? <>
@@ -147,13 +175,7 @@ export default function AppDashboard({ app, icon, host, lanHost, tailscaleHost, 
           {canConfigure && <button className="btn" disabled={busy || configuring} onClick={configure}>{game ? "Change port" : "Reset password"}</button>}
           <button className="btn" disabled={busy || configuring} onClick={() => run("update")}><Download size={14} /> Update</button>
         </div>
-        {game && <p className="muted" role="status">
-          {details?.endpoint && addr
-            ? `${java ? "Java Edition" : "Bedrock Edition"} · ${details.endpoint.protocol.toUpperCase()} · use this address on the same network.`
-            : details?.endpoint ? `Docker published ${details.endpoint.port}/${details.endpoint.protocol}. ${tailscaleAddress ? "Use the Tailscale address from a connected device." : "Use your server’s LAN IP to join."}`
-            : app.running && details ? "Docker has no published game port. Change the port or check the app logs."
-            : app.running ? "Checking the game port. If it stays unavailable, check the app logs." : "Start the server to check its join address."}
-        </p>}
+        {game && <p className="muted" role="status">{gameMessage}</p>}
       </section>
       <div><Tabs<View> items={[
         { id: "overview", label: "Overview", icon: <Server size={14} /> },

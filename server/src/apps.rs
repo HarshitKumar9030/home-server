@@ -43,6 +43,8 @@ const CATALOG: &[App] = &[
     environment:
       EULA: "TRUE"
       SERVER_PORT: "25565"
+      SERVER_IP: ""
+      ENABLE_STATUS: "true"
       ENABLE_RCON: "true"
       RCON_PORT: "25575"
       CREATE_CONSOLE_IN_PIPE: "true"
@@ -349,7 +351,10 @@ async fn apply_manifest(id: &str, path: &std::path::Path, current: &str, updated
     result
 }
 
-const JAVA_CONSOLE_ENV: &[(&str, &str)] = &[
+const JAVA_SERVER_ENV: &[(&str, &str)] = &[
+    ("SERVER_PORT", "25565"),
+    ("SERVER_IP", ""),
+    ("ENABLE_STATUS", "true"),
     ("ENABLE_RCON", "true"),
     ("RCON_PORT", "25575"),
     ("CREATE_CONSOLE_IN_PIPE", "true"),
@@ -357,18 +362,18 @@ const JAVA_CONSOLE_ENV: &[(&str, &str)] = &[
     ("SKIP_SERVER_PROPERTIES", "false"),
 ];
 
-fn repair_java_console(manifest: &str) -> Option<String> {
+fn repair_java_server(manifest: &str) -> Option<String> {
     if !manifest.contains("\n  mc:\n    image: itzg/minecraft-server:") || !manifest.contains("\n      EULA: \"TRUE\"\n") {
         return None;
     }
-    let keys: Vec<_> = JAVA_CONSOLE_ENV.iter().map(|(key, _)| format!("      {key}:")).collect();
+    let keys: Vec<_> = JAVA_SERVER_ENV.iter().map(|(key, _)| format!("      {key}:")).collect();
     let mut lines = String::new();
     for line in manifest.lines() {
         if keys.iter().any(|prefix| line.starts_with(prefix)) { continue; }
         lines.push_str(line);
         lines.push('\n');
         if line == "      EULA: \"TRUE\"" {
-            for (key, value) in JAVA_CONSOLE_ENV { lines.push_str(&format!("      {key}: \"{value}\"\n")); }
+            for (key, value) in JAVA_SERVER_ENV { lines.push_str(&format!("      {key}: \"{value}\"\n")); }
         }
     }
     (lines.trim_end() != manifest.trim_end()).then_some(lines)
@@ -386,7 +391,7 @@ pub async fn action(Path((id, action)): Path<(String, String)>) -> Result<String
         if action == "update" { compose(&id, &["-f", "compose.yml", "pull"]).await?; }
         let path = root().join(&id).join("compose.yml");
         let manifest = tokio::fs::read_to_string(&path).await.map_err(ise)?;
-        if let Some(updated) = repair_java_console(&manifest) {
+        if let Some(updated) = repair_java_server(&manifest) {
             return apply_manifest(&id, &path, &manifest, &updated).await;
         }
         let args = if action == "restart" { lifecycle("restart") } else { vec!["-f", "compose.yml", "up", "-d"] };
@@ -502,17 +507,26 @@ pub async fn details(Path(id): Path<String>) -> Result<Json<Value>, ApiErr> {
             game_command(&id, "list").await.ok().and_then(|reply| java_players(&reply))
         } else { None }
     };
-    let (stats, players) = tokio::join!(stats, players);
-    let endpoint = game_ports(&id).and_then(|(target, protocol)| {
-        containers.iter().filter(|row| row["State"] == "running").find_map(|row| {
-            let publisher = row["Publishers"].as_array()?.iter().find(|port| {
-                port["TargetPort"] == target && port["Protocol"] == protocol
-                    && port["PublishedPort"].as_u64().is_some_and(|port| port > 0)
-                    && !matches!(port["URL"].as_str(), Some("127.0.0.1" | "::1"))
-            })?;
-            Some(json!({ "port": publisher["PublishedPort"], "protocol": protocol }))
-        })
+    let publisher = game_ports(&id).and_then(|(target, protocol)| {
+        containers.iter().filter(|row| row["State"] == "running").filter_map(|row| row["Publishers"].as_array())
+            .flatten().filter_map(|row| {
+                if row["TargetPort"] != target || row["Protocol"] != protocol { return None; }
+                let bind: std::net::IpAddr = row["URL"].as_str()?.parse().ok()?;
+                let port = u16::try_from(row["PublishedPort"].as_u64()?).ok().filter(|port| *port > 0)?;
+                Some((bind, port, protocol))
+            }).min_by_key(|(bind, _, _)| (bind.is_loopback(), bind.is_ipv6(), !bind.is_unspecified()))
     });
+    let game_status = async {
+        let Some((bind, port, "tcp")) = publisher.filter(|_| id == "minecraft") else { return None };
+        let host = match bind {
+            std::net::IpAddr::V4(ip) if ip.is_unspecified() => std::net::Ipv4Addr::LOCALHOST.into(),
+            std::net::IpAddr::V6(ip) if ip.is_unspecified() => std::net::Ipv6Addr::LOCALHOST.into(),
+            bind => bind,
+        };
+        Some(crate::minecraft_status::check(std::net::SocketAddr::new(host, port)).await)
+    };
+    let (stats, players, game_status) = tokio::join!(stats, players, game_status);
+    let endpoint = publisher.map(|(bind, port, protocol)| json!({ "port": port, "protocol": protocol, "bind": bind }));
     let services: Vec<_> = containers.iter().map(|row| {
         let usage = stats.iter().find(|usage| usage["ID"].as_str()
             .is_some_and(|short| row["ID"].as_str().is_some_and(|id| id.starts_with(short))));
@@ -522,7 +536,7 @@ pub async fn details(Path(id): Path<String>) -> Result<Json<Value>, ApiErr> {
             "cpu": usage.map(|usage| &usage["CPUPerc"]), "memory": usage.map(|usage| &usage["MemUsage"]),
         })
     }).collect();
-    Ok(Json(json!({ "services": services, "players": players, "endpoint": endpoint })))
+    Ok(Json(json!({ "services": services, "players": players, "endpoint": endpoint, "game_status": game_status })))
 }
 
 #[cfg(test)]
@@ -532,15 +546,18 @@ mod dashboard_tests {
     #[test]
     fn repairs_legacy_java_console_in_place() {
         let manifest = "services:\n  mc:\n    image: itzg/minecraft-server:latest\n    ports: [\"25577:25565/tcp\"]\n    environment:\n      EULA: \"TRUE\"\n      ENABLE_RCON: \"false\"\n      MEMORY: \"2G\"\n    volumes: [\"./data:/data\"]\n";
-        let repaired = repair_java_console(manifest).unwrap();
+        let repaired = repair_java_server(manifest).unwrap();
         assert_eq!(repaired.matches("ENABLE_RCON:").count(), 1);
         assert!(repaired.contains("ENABLE_RCON: \"true\""));
+        assert!(repaired.contains("ENABLE_STATUS: \"true\""));
+        assert!(repaired.contains("SERVER_PORT: \"25565\""));
+        assert!(repaired.contains("SERVER_IP: \"\""));
         assert!(repaired.contains("CREATE_CONSOLE_IN_PIPE: \"true\""));
         assert!(repaired.contains("MEMORY: \"2G\""));
         assert!(repaired.contains("25577:25565/tcp"));
         assert!(repaired.contains("./data:/data"));
-        assert!(repair_java_console(&repaired).is_none());
-        assert!(repair_java_console(&manifest.replace("itzg/minecraft-server", "another/image")).is_none());
+        assert!(repair_java_server(&repaired).is_none());
+        assert!(repair_java_server(&manifest.replace("itzg/minecraft-server", "another/image")).is_none());
     }
 
     #[test]

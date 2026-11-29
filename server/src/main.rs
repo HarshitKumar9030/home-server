@@ -14,6 +14,7 @@ mod history;
 mod gemini;
 mod notify;
 mod memory;
+mod minecraft_status;
 mod providers;
 mod schedules;
 mod todos;
