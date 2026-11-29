@@ -7,7 +7,7 @@ import {
   FileImage, FileText, FileVideo, Folder, FolderPlus, HardDrive, LayoutGrid, List, Pencil, Ruler, Search, Upload, X,
 } from "lucide-react";
 import { api, fmtBytes } from "./api";
-import { FileImageViewer, FilePlayer } from "./FileMedia";
+import { FileAudioPlayer, FileImageViewer, FilePlayer } from "./FileMedia";
 import { AnimatePresence, motion, ARRIVE, Modal } from "./motion";
 import { Folder as FolderArt } from "./ui/folder";
 import { Dropzone } from "./ui/dropzone";
@@ -244,17 +244,19 @@ export default function FileExplorer({ folderColor }: { folderColor: "black" | "
         </div>
       )}
 
-      <Modal open={!!preview} onClose={() => setPreview(undefined)}>
+      <Modal className="media-modal" open={!!preview} onClose={() => setPreview(undefined)}>
         {preview && <section className="file-preview" role="dialog" aria-modal="true" aria-label={preview.name}>
           <div className="row-gap file-preview-head">
-            <strong>{preview.name}</strong>
+            <strong title={preview.name}>{preview.name}</strong>
             <a className="btn" href={`/api/files/download?path=${preview.path}`}><Download size={14} /> Download</a>
             <button ref={previewClose} type="button" className="btn ghost icon" aria-label="Close preview" onClick={() => setPreview(undefined)}><X size={16} /></button>
           </div>
           {previewError && <p className="err" role="alert">This file could not be previewed. You can still download it.</p>}
           {!previewError && (preview.kind === "image"
             ? <FileImageViewer key={preview.path} source={`/api/files/preview?path=${preview.path}`} name={preview.name} onError={() => setPreviewError(true)} />
-            : <FilePlayer key={preview.path} source={`/api/files/preview?path=${preview.path}`} name={preview.name} video={preview.kind === "video"} onError={() => setPreviewError(true)} />)}
+            : preview.kind === "audio"
+              ? <FileAudioPlayer key={preview.path} source={`/api/files/preview?path=${preview.path}`} name={preview.name} onError={() => setPreviewError(true)} />
+              : <FilePlayer key={preview.path} source={`/api/files/preview?path=${preview.path}`} name={preview.name} onError={() => setPreviewError(true)} />)}
         </section>}
       </Modal>
 

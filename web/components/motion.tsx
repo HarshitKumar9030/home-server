@@ -79,7 +79,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
 }
 
 /** Centered dialog: rises and scales slightly from where it will sit. */
-export function Modal({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
+export function Modal({ open, onClose, children, className }: { open: boolean; onClose: () => void; children: React.ReactNode; className?: string }) {
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -90,7 +90,7 @@ export function Modal({ open, onClose, children }: { open: boolean; onClose: () 
     <AnimatePresence>
       {open && (
         <motion.div className="modal-back" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-          <motion.div className="modal" onClick={(e) => e.stopPropagation()}
+          <motion.div className={className ? `modal ${className}` : "modal"} onClick={(e) => e.stopPropagation()}
             initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 6, scale: 0.99 }}
             transition={{ duration: 0.28, ease: ARRIVE }}>
             {children}

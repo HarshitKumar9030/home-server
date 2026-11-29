@@ -145,3 +145,5 @@ Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING
 ## License
 
 [MIT](LICENSE) © [Harshit](https://harshit.page). Powered by [Folioo](https://folioo.tech).
+
+The dashboard’s audio preview uses [Rare UI Voice Note](https://www.rareui.com/components/voicenote).
