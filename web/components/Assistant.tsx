@@ -5,7 +5,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "
 import { Check, Copy, Globe, MessageSquarePlus, PanelLeft, Trash2, Workflow } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { dialog } from "./ui/kit";
+import { dialog, Tooltip } from "./ui/kit";
 import { api } from "./api";
 import { ToolStep, type Step } from "./Steps";
 import { motion, AnimatePresence, ARRIVE } from "./motion";
@@ -242,29 +242,42 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
 
   return (
     <div className="chat-wrap" data-list={showList || undefined}>
-      <AnimatePresence initial={false}>
-        {showList && (
-          <motion.aside key="convs" className="convs" initial={{ width: 0, opacity: 0 }} animate={{ width: 248, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ type: "spring", duration: 0.4, bounce: 0 }}>
-            <div className="convs-inner">
-              <button className="btn convs-new" onClick={newChat}><MessageSquarePlus size={15} /> New chat</button>
-              <div className="convs-label">Chats</div>
-              {convs.length === 0 && <div className="faint" style={{ fontSize: 12.5, padding: "4px 10px" }}>Your chats are saved here.</div>}
+      {/* Chats rail: open shows titles; collapsed keeps a slim rail with new chat and the toggle */}
+      <motion.aside className="convs" data-open={showList || undefined} initial={false}
+        animate={{ width: showList ? 256 : 56 }} transition={{ type: "spring", duration: 0.42, bounce: 0 }}>
+        <div className="convs-head">
+          <Tooltip label={showList ? "Collapse chats" : "Expand chats"} side="bottom">
+            <button className="btn ghost icon" aria-label={showList ? "Collapse chats" : "Expand chats"} aria-expanded={showList} onClick={() => setShowList((v) => !v)}>
+              <PanelLeft size={16} />
+            </button>
+          </Tooltip>
+          <AnimatePresence initial={false}>
+            {showList && <motion.span className="convs-title" initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -6 }} transition={{ duration: 0.18 }}>Chats</motion.span>}
+          </AnimatePresence>
+          <Tooltip label="New chat" side="bottom">
+            <button className="btn ghost icon convs-newbtn" aria-label="New chat" onClick={newChat}><MessageSquarePlus size={16} /></button>
+          </Tooltip>
+        </div>
+        <AnimatePresence initial={false}>
+          {showList && (
+            <motion.div key="list" className="convs-list" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.08, duration: 0.2 } }} exit={{ opacity: 0, transition: { duration: 0.1 } }}>
+              {convs.length === 0 && <div className="faint" style={{ fontSize: 12.5, padding: "6px 10px" }}>Your chats are saved here, on the server.</div>}
               <AnimatePresence initial={false}>
                 {convs.map((c) => (
                   <motion.div key={c.id} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
                     className="conv" data-active={c.id === convId || undefined} onClick={() => openConv(c.id)}>
+                    {c.id === convId && <motion.span layoutId="conv-pill" className="conv-pill" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
                     <span className="conv-title">{c.title}</span>
                     <span className="conv-time">{ago(c.updated)}</span>
                     <button className="conv-del" aria-label="Delete chat" onClick={(e) => { e.stopPropagation(); removeConv(c); }}><Trash2 size={13} /></button>
                   </motion.div>
                 ))}
               </AnimatePresence>
-            </div>
-          </motion.aside>
-        )}
-      </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.aside>
     <div className="chat">
-      <button className="btn ghost icon chat-toggle" aria-label={showList ? "Hide chats" : "Show chats"} onClick={() => setShowList((v) => !v)}><PanelLeft size={16} /></button>
       <div className="thread">
         <div className="thread-inner">
           {turns.length === 0 && (

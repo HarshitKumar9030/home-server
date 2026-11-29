@@ -105,7 +105,7 @@ function Nav({ tab, go, running, theme, setTheme, signOut, pillId }: {
           ))}
         </div>
         <button className="nav" onClick={signOut}><LogOut size={16} strokeWidth={1.75} /> <span>Sign out</span></button>
-        <div className="powered">Powered by <b>Folioo</b><br />Made by <a href="https://harshit.page" target="_blank" rel="noopener">Harshit</a></div>
+        <div className="powered">Powered by <a href="https://folioo.tech" target="_blank" rel="noopener"><b>Folioo</b></a><br />Made by <a href="https://harshit.page" target="_blank" rel="noopener">Harshit</a></div>
       </div>
     </>
   );

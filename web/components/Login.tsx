@@ -32,7 +32,7 @@ export default function Login({ onDone }: { onDone: () => void }) {
         <button className="btn primary" style={{ height: 36 }} disabled={busy || !pw}>
           {busy ? "Signing in…" : "Continue"}
         </button>
-        <div className="faint" style={{ fontSize: 12, textAlign: "center", marginTop: 8 }}>Powered by Folioo · Made by <a href="https://harshit.page" target="_blank" rel="noopener">Harshit</a></div>
+        <div className="faint" style={{ fontSize: 12, textAlign: "center", marginTop: 8 }}>Powered by <a href="https://folioo.tech" target="_blank" rel="noopener">Folioo</a> · Made by <a href="https://harshit.page" target="_blank" rel="noopener">Harshit</a></div>
       </motion.form>
     </div>
   );
