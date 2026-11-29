@@ -3,7 +3,6 @@
 
 use crate::AppState;
 use axum::{
-    body::Body,
     extract::{Multipart, Query, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
@@ -63,21 +62,39 @@ pub async fn list(State(s): State<AppState>, Query(q): Query<PathQ>) -> Result<J
     Ok(Json(json!({ "path": q.path, "items": items })))
 }
 
-pub async fn download(State(s): State<AppState>, Query(q): Query<PathQ>) -> Result<Response, ApiErr> {
-    let p = resolve(&s.config.nas_root, &q.path)?;
-    let f = tokio::fs::File::open(&p).await.map_err(bad)?;
-    let len = f.metadata().await.map_err(ise)?.len();
-    let name = p.file_name().map(|n| n.to_string_lossy().replace('"', "")).unwrap_or_default();
-    let body = Body::from_stream(tokio_util::io::ReaderStream::new(f));
-    Ok((
-        [
-            (header::CONTENT_TYPE, "application/octet-stream".to_string()),
-            (header::CONTENT_LENGTH, len.to_string()),
-            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\"")),
-        ],
-        body,
-    )
-        .into_response())
+pub async fn download(State(s): State<AppState>, Query(q): Query<PathQ>, mut request: axum::extract::Request) -> Result<Response, ApiErr> {
+    use std::os::unix::fs::MetadataExt;
+    let path = resolve(&s.config.nas_root, &q.path)?;
+    let metadata = tokio::fs::metadata(&path).await
+        .map_err(|_| (StatusCode::NOT_FOUND, "File not found.".into()))?;
+    if !metadata.is_file() { return Err((StatusCode::NOT_FOUND, "File not found.".into())); }
+    let tag = header::HeaderValue::from_str(&format!(
+        "\"{:x}-{:x}-{:x}-{:x}-{:x}-{:x}-{:x}\"",
+        metadata.dev(), metadata.ino(), metadata.len(), metadata.mtime(), metadata.mtime_nsec(),
+        metadata.ctime(), metadata.ctime_nsec()
+    )).map_err(ise)?;
+    let headers = request.headers_mut();
+    if headers.get(header::IF_RANGE).is_some_and(|validator| validator != &tag) {
+        headers.remove(header::RANGE);
+    }
+
+    let filename = path.file_name().unwrap_or_default().to_string_lossy();
+    let plain: String = filename.chars().map(|ch| {
+        if ch.is_ascii_graphic() && !matches!(ch, '"' | '\\' | '%' | ';') || ch == ' ' { ch } else { '_' }
+    }).collect();
+    let encoded: String = filename.bytes().map(|byte| {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) { (byte as char).to_string() }
+        else { format!("%{byte:02X}") }
+    }).collect();
+    let disposition = header::HeaderValue::from_str(&format!("attachment; filename=\"{plain}\"; filename*=UTF-8''{encoded}")).map_err(ise)?;
+    let mut response = tower_http::services::ServeFile::new(path).try_call(request).await.map_err(ise)?.into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, header::HeaderValue::from_static("application/octet-stream"));
+    headers.insert(header::CONTENT_DISPOSITION, disposition);
+    headers.insert(header::ETAG, tag);
+    headers.insert(header::CACHE_CONTROL, header::HeaderValue::from_static("private, no-cache, no-transform"));
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, header::HeaderValue::from_static("nosniff"));
+    Ok(response)
 }
 
 pub async fn preview(State(s): State<AppState>, Query(q): Query<PathQ>, request: axum::extract::Request) -> Result<Response, ApiErr> {

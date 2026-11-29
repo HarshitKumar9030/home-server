@@ -44,6 +44,10 @@ const CATALOG: &[App] = &[
       EULA: "TRUE"
       SERVER_PORT: "25565"
       ENABLE_RCON: "true"
+      RCON_PORT: "25575"
+      CREATE_CONSOLE_IN_PIPE: "true"
+      OVERRIDE_SERVER_PROPERTIES: "true"
+      SKIP_SERVER_PROPERTIES: "false"
       TYPE: "{{TYPE}}"
       VERSION: "{{VERSION}}"
       MEMORY: "{{MEMORY}}"
@@ -328,15 +332,46 @@ pub async fn configure(Path(id): Path<String>, Json(req): Json<Configure>) -> Re
     let path = root().join(&id).join("compose.yml");
     let current = tokio::fs::read_to_string(&path).await.map_err(ise)?;
     let updated = configured_manifest(&id, &current, &req.value)?;
-    crate::write_state(&path, updated.as_bytes()).await.map_err(ise)?;
-    if let Err(error) = compose(&id, &["-f", "compose.yml", "up", "-d", "--pull", "missing"]).await {
-        crate::write_state(&path, current.as_bytes()).await.map_err(ise)?;
-        let restored = compose(&id, &["-f", "compose.yml", "up", "-d"]).await.is_ok();
+    apply_manifest(&id, &path, &current, &updated).await?;
+    Ok("Settings applied")
+}
+
+async fn apply_manifest(id: &str, path: &std::path::Path, current: &str, updated: &str) -> Result<String, ApiErr> {
+    crate::write_state(path, updated.as_bytes()).await.map_err(ise)?;
+    let result = compose(id, &["-f", "compose.yml", "up", "-d", "--pull", "missing"]).await;
+    if let Err(error) = result {
+        crate::write_state(path, current.as_bytes()).await.map_err(ise)?;
+        let restored = compose(id, &["-f", "compose.yml", "up", "-d"]).await.is_ok();
         let status = if restored { "Previous app settings restored." } else { "Previous settings saved. Check the app logs and start it again." };
         let detail = if id == "code-server" { "Could not recreate code-server.".into() } else { error.1 };
         return Err((error.0, format!("{detail} {status}")));
     }
-    Ok("Settings applied")
+    result
+}
+
+const JAVA_CONSOLE_ENV: &[(&str, &str)] = &[
+    ("ENABLE_RCON", "true"),
+    ("RCON_PORT", "25575"),
+    ("CREATE_CONSOLE_IN_PIPE", "true"),
+    ("OVERRIDE_SERVER_PROPERTIES", "true"),
+    ("SKIP_SERVER_PROPERTIES", "false"),
+];
+
+fn repair_java_console(manifest: &str) -> Option<String> {
+    if !manifest.contains("\n  mc:\n    image: itzg/minecraft-server:") || !manifest.contains("\n      EULA: \"TRUE\"\n") {
+        return None;
+    }
+    let keys: Vec<_> = JAVA_CONSOLE_ENV.iter().map(|(key, _)| format!("      {key}:")).collect();
+    let mut lines = String::new();
+    for line in manifest.lines() {
+        if keys.iter().any(|prefix| line.starts_with(prefix)) { continue; }
+        lines.push_str(line);
+        lines.push('\n');
+        if line == "      EULA: \"TRUE\"" {
+            for (key, value) in JAVA_CONSOLE_ENV { lines.push_str(&format!("      {key}: \"{value}\"\n")); }
+        }
+    }
+    (lines.trim_end() != manifest.trim_end()).then_some(lines)
 }
 
 pub async fn action(Path((id, action)): Path<(String, String)>) -> Result<String, ApiErr> {
@@ -346,6 +381,17 @@ pub async fn action(Path((id, action)): Path<(String, String)>) -> Result<String
         if game(&id).is_some() { args.extend(["--timeout", "60"]); }
         args
     };
+    if id == "minecraft" && matches!(action.as_str(), "start" | "restart" | "update") {
+        let _guard = CONFIGURE.lock().await;
+        if action == "update" { compose(&id, &["-f", "compose.yml", "pull"]).await?; }
+        let path = root().join(&id).join("compose.yml");
+        let manifest = tokio::fs::read_to_string(&path).await.map_err(ise)?;
+        if let Some(updated) = repair_java_console(&manifest) {
+            return apply_manifest(&id, &path, &manifest, &updated).await;
+        }
+        let args = if action == "restart" { lifecycle("restart") } else { vec!["-f", "compose.yml", "up", "-d"] };
+        return compose(&id, &args).await;
+    }
     match action.as_str() {
         "start" => compose(&id, &["-f", "compose.yml", "up", "-d"]).await,
         "stop" | "restart" => compose(&id, &lifecycle(action.as_str())).await,
@@ -389,8 +435,18 @@ async fn game_command(id: &str, command: &str) -> Result<String, ApiErr> {
     } else {
         args.extend(["--host", "127.0.0.1", command]);
     }
-    tokio::time::timeout(std::time::Duration::from_secs(8), compose(id, &args)).await
-        .map_err(|_| (StatusCode::GATEWAY_TIMEOUT, "Minecraft console did not respond.".into()))?
+    tokio::time::timeout(std::time::Duration::from_secs(8), async {
+        let result = compose(id, &args).await;
+        if id != "minecraft" || !result.as_ref().err().is_some_and(|error| error.1.contains("connection refused")) {
+            return result;
+        }
+        // A refused connection never delivered the command. Don't replay commands after a timeout.
+        if command != "list" && compose(id, &["-f", "compose.yml", "exec", "-T", service, "mc-send-to-console", command]).await.is_ok() {
+            return Ok("Sent through the Minecraft console. Check Logs for the result.".into());
+        }
+        Err((StatusCode::SERVICE_UNAVAILABLE,
+            "Minecraft’s RCON listener is offline. If the server is still starting, wait for it to finish. Otherwise use Manage → Restart to repair the console settings. Check Logs if it still won’t start.".into()))
+    }).await.map_err(|_| (StatusCode::GATEWAY_TIMEOUT, "Minecraft console did not respond.".into()))?
 }
 
 #[derive(Deserialize)]
@@ -472,6 +528,20 @@ pub async fn details(Path(id): Path<String>) -> Result<Json<Value>, ApiErr> {
 #[cfg(test)]
 mod dashboard_tests {
     use super::*;
+
+    #[test]
+    fn repairs_legacy_java_console_in_place() {
+        let manifest = "services:\n  mc:\n    image: itzg/minecraft-server:latest\n    ports: [\"25577:25565/tcp\"]\n    environment:\n      EULA: \"TRUE\"\n      ENABLE_RCON: \"false\"\n      MEMORY: \"2G\"\n    volumes: [\"./data:/data\"]\n";
+        let repaired = repair_java_console(manifest).unwrap();
+        assert_eq!(repaired.matches("ENABLE_RCON:").count(), 1);
+        assert!(repaired.contains("ENABLE_RCON: \"true\""));
+        assert!(repaired.contains("CREATE_CONSOLE_IN_PIPE: \"true\""));
+        assert!(repaired.contains("MEMORY: \"2G\""));
+        assert!(repaired.contains("25577:25565/tcp"));
+        assert!(repaired.contains("./data:/data"));
+        assert!(repair_java_console(&repaired).is_none());
+        assert!(repair_java_console(&manifest.replace("itzg/minecraft-server", "another/image")).is_none());
+    }
 
     #[test]
     fn configures_managed_apps_without_changing_volumes() {

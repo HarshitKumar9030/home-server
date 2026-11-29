@@ -28,7 +28,7 @@ use axum::{
     Router,
 };
 use std::{net::SocketAddr, path::{Path, PathBuf}, process::ExitCode, sync::Arc, time::Duration};
-use tower_http::{compression::CompressionLayer, services::ServeDir, services::ServeFile};
+use tower_http::{compression::{CompressionLayer, DefaultPredicate, predicate::NotForContentType, Predicate}, services::ServeDir, services::ServeFile};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -172,7 +172,7 @@ async fn main() -> anyhow::Result<ExitCode> {
         .route("/api/health", get(|| async { "ok" }))
         .merge(protected)
         .fallback_service(web)
-        .layer(CompressionLayer::new())
+        .layer(CompressionLayer::new().compress_when(DefaultPredicate::new().and(NotForContentType::const_new("application/octet-stream"))))
         .with_state(state);
 
     tracing::info!(address = %listener.local_addr()?, "Home Server listening");
