@@ -736,3 +736,20 @@ html, body { overflow-x: clip; }
 .file-preview audio { width: 100%; }
 .assistant-reveal { margin-top: 12px; max-width: 520px; background: var(--ss-well); }
 .file-preview { max-height: 80vh; overflow: auto; }
+
+.file-player { min-width: 0; overflow: hidden; border-radius: var(--ss-radius-lg); background: var(--ss-well); }
+.file-player video { width: 100%; max-height: 56vh; background: #09090b; border-radius: 0; }
+.file-player:fullscreen { display: flex; flex-direction: column; background: var(--ss-ground); }
+.file-player:fullscreen video { flex: 1; min-height: 0; max-height: none; }
+.file-player-controls { padding: 10px 12px; background: var(--ss-surface); }
+.file-player-controls > .row-gap { margin-top: 6px; }
+.file-player input[type="range"] { min-width: 0; accent-color: var(--ss-accent); }
+.file-player-timeline { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.file-player-volume { width: 70px; }
+.file-player-track { padding: 18px 12px; display: flex; align-items: center; gap: 12px; overflow-wrap: anywhere; }
+.file-player-track svg { color: var(--ss-accent); }
+.file-image-stage { position: relative; height: min(55vh, 520px); overflow: auto; scrollbar-width: thin; scrollbar-gutter: stable; }
+.file-image-sheet { position: relative; overflow: clip; }
+.file-image-loading { position: absolute; inset: 12px auto auto 12px; margin: 0; }
+.file-preview .file-image-sheet img { position: absolute; top: 50%; left: 50%; max-width: none; max-height: none; border-radius: 0; }
+.file-player button:focus-visible, .file-player input:focus-visible, .file-image-stage:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: -2px; }

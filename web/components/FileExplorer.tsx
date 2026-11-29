@@ -7,6 +7,7 @@ import {
   FileImage, FileText, FileVideo, Folder, FolderPlus, HardDrive, LayoutGrid, List, Pencil, Ruler, Search, Upload, X,
 } from "lucide-react";
 import { api, fmtBytes } from "./api";
+import { FileImageViewer, FilePlayer } from "./FileMedia";
 import { AnimatePresence, motion, ARRIVE, Modal } from "./motion";
 import { Folder as FolderArt } from "./ui/folder";
 import { Dropzone } from "./ui/dropzone";
@@ -100,7 +101,7 @@ export default function FileExplorer({ folderColor }: { folderColor: "black" | "
       location.href = `/api/files/download?path=${encodeURIComponent(file)}`;
     }
   };
-  const source = preview ? `/api/files/preview?path=${preview.path}` : undefined;
+
 
   const op = async (body: object) => {
     try { await api("/api/files", { method: "POST", body: JSON.stringify(body) }); load(); }
@@ -251,9 +252,9 @@ export default function FileExplorer({ folderColor }: { folderColor: "black" | "
             <button ref={previewClose} type="button" className="btn ghost icon" aria-label="Close preview" onClick={() => setPreview(undefined)}><X size={16} /></button>
           </div>
           {previewError && <p className="err" role="alert">This file could not be previewed. You can still download it.</p>}
-          {preview.kind === "image" && <img src={source} alt={preview.name} onError={() => setPreviewError(true)} />}
-          {preview.kind === "audio" && <audio src={source} aria-label={preview.name} controls preload="metadata" onError={() => setPreviewError(true)} />}
-          {preview.kind === "video" && <video src={source} aria-label={preview.name} controls playsInline preload="metadata" onError={() => setPreviewError(true)} />}
+          {!previewError && (preview.kind === "image"
+            ? <FileImageViewer key={preview.path} source={`/api/files/preview?path=${preview.path}`} name={preview.name} onError={() => setPreviewError(true)} />
+            : <FilePlayer key={preview.path} source={`/api/files/preview?path=${preview.path}`} name={preview.name} video={preview.kind === "video"} onError={() => setPreviewError(true)} />)}
         </section>}
       </Modal>
 
