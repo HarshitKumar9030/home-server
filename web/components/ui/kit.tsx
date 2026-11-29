@@ -247,7 +247,7 @@ export function Select<T extends string>({ options, value, onChange, placeholder
 
 type DialogReq =
   | { kind: "confirm"; title: string; body?: ReactNode; confirm?: string; danger?: boolean; icon?: ReactNode; resolve: (v: boolean) => void }
-  | { kind: "prompt"; title: string; body?: ReactNode; label?: string; value?: string; placeholder?: string; confirm?: string; icon?: ReactNode; validate?: (v: string) => string | null; resolve: (v: string | null) => void };
+  | { kind: "prompt"; title: string; body?: ReactNode; label?: string; value?: string; placeholder?: string; inputType?: "text" | "password"; confirm?: string; icon?: ReactNode; validate?: (v: string) => string | null; resolve: (v: string | null) => void };
 
 let push: ((r: DialogReq) => void) | null = null;
 
@@ -283,7 +283,7 @@ export function DialogHost() {
     if (req.kind === "confirm") req.resolve(ok);
     else {
       if (ok) {
-        const v = text.trim();
+        const v = req.inputType === "password" ? text : text.trim();
         const e = !v ? "This can't be empty" : req.validate?.(v) ?? null;
         if (e) { setErr(e); return; }
         req.resolve(v);
@@ -328,7 +328,7 @@ export function DialogHost() {
             {req.kind === "prompt" && (
               <label className="dlg-field">
                 {req.label && <span>{req.label}</span>}
-                <input ref={input} className="input" value={text} placeholder={req.placeholder} onChange={(e) => { setText(e.target.value); setErr(null); }} />
+                <input ref={input} className="input" type={req.inputType ?? "text"} autoComplete={req.inputType === "password" ? "new-password" : undefined} value={text} placeholder={req.placeholder} onChange={(e) => { setText(e.target.value); setErr(null); }} />
                 <AnimatePresence>{err && <motion.small className="err" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>{err}</motion.small>}</AnimatePresence>
               </label>
             )}

@@ -33,14 +33,14 @@ function AppIcon({ a }: { a: App }) {
 }
 
 export default function Apps() {
-  const [data, setData] = useState<{ apps: App[]; lan_ip: string | null; docker: boolean } | null>(null);
+  const [data, setData] = useState<{ apps: App[]; lan_ip: string | null; tailscale_ip?: string | null; docker: boolean } | null>(null);
   const [cat, setCat] = useState("All");
   const [setup, setSetup] = useState<App | null>(null);
   const [opts, setOpts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
   const [managed, setManaged] = useState<string | null>(null);
 
-  const load = () => api<{ apps: App[]; lan_ip: string | null; docker: boolean }>("/api/apps").then(setData).catch(() => {});
+  const load = () => api<{ apps: App[]; lan_ip: string | null; tailscale_ip?: string | null; docker: boolean }>("/api/apps").then(setData).catch(() => {});
   useEffect(() => { load(); const t = setInterval(load, 6000); return () => clearInterval(t); }, []);
 
   const cats = useMemo(() => ["All", ...Array.from(new Set(data?.apps.map((a) => a.category) ?? []))], [data]);
@@ -71,7 +71,7 @@ export default function Apps() {
   const install = async (a: App, options: Record<string, string> = Object.fromEntries(a.options.map((o) => [o.key, o.default]))) => {
     setSetup(null); setBusy(`${a.id}/install`);
     await toast.promise(api(`/api/apps/${a.id}/install`, { method: "POST", body: JSON.stringify({ options }) }), {
-      loading: `Installing ${a.name}…`, success: `${a.name} is running on port ${a.port}`, error: (e) => `${a.name}: ${(e as Error).message}`,
+      loading: `Installing ${a.name}…`, success: `${a.name} container started`, error: (e) => `${a.name}: ${(e as Error).message}`,
     }, { description: "Pulling images can take a few minutes." }).catch(() => {});
     setBusy(""); load();
   };
@@ -80,7 +80,7 @@ export default function Apps() {
 
   const selected = data.apps.find((app) => app.id === managed && app.installed);
   if (selected) return <AppDashboard key={selected.id} app={selected} icon={<AppIcon a={selected} />}
-    host={host} busy={!!busy} close={() => setManaged(null)} action={(verb) => run(selected, verb)} />;
+    host={host} lanHost={data.lan_ip} tailscaleHost={data.tailscale_ip} busy={!!busy} close={() => setManaged(null)} action={(verb) => run(selected, verb)} />;
 
   const running = data.apps.filter((a) => a.running).length;
 
@@ -102,6 +102,8 @@ export default function Apps() {
         <Stagger key={cat} className="grid g3" gap={0.03}>
           {shown.map((a) => {
             const working = busy.startsWith(`${a.id}/`);
+            const needsPassword = a.id === "code-server";
+            const game = a.id === "minecraft" || a.id === "minecraft-bedrock";
             const addr = a.web ? `http://${host}:${a.port}` : `${host}:${a.port}`;
             return (
               <Item key={a.id} variants={item} className="card app-card">
@@ -122,13 +124,13 @@ export default function Apps() {
                 </div>
                 <div className="muted" style={{ marginTop: 10, fontSize: 13, lineHeight: 1.5, flex: 1 }}>{a.about}</div>
                 <div className="app-meta">
-                  <Tooltip label={a.web ? "Web interface port" : "Game/client port"}><Chip icon={a.web ? <Globe size={12} /> : <Plug size={12} />}>Port {a.port}</Chip></Tooltip>
+                  {(!game || !a.installed) && <Tooltip label={a.web ? "Web interface port" : "Default game port"}><Chip icon={a.web ? <Globe size={12} /> : <Plug size={12} />}>Port {a.port}</Chip></Tooltip>}
                   {a.web && <Tooltip label="Opens in your browser"><Chip icon={<Monitor size={12} />}>Web UI</Chip></Tooltip>}
-                  {a.running && <CopyChip value={addr} icon={<Plug size={12} />} />}
+                  {a.running && !game && <CopyChip value={addr} icon={<Plug size={12} />} />}
                 </div>
                 <div className="row-gap" style={{ marginTop: 14 }}>
                   {!a.installed && <>
-                    <motion.button whileTap={{ scale: 0.97 }} className="btn primary" disabled={working || !data.docker} onClick={() => install(a)}>
+                    <motion.button whileTap={{ scale: 0.97 }} className="btn primary" disabled={working || !data.docker} onClick={() => { if (needsPassword) { setOpts(Object.fromEntries(a.options.map((o) => [o.key, o.default]))); setSetup(a); } else void install(a); }}>
                       <Download size={14} /> Install
                     </motion.button>
                     {a.options.length > 0 && (
@@ -170,7 +172,7 @@ export default function Apps() {
                   <span className="muted" style={{ fontSize: 12.5 }}>{o.label}</span>
                   {o.choices.length ? (
                     <Tabs size="sm" items={o.choices.map((c) => ({ id: c, label: c }))} value={opts[o.key] ?? o.default} onChange={(c) => setOpts({ ...opts, [o.key]: c })} />
-                  ) : <input className="input" value={opts[o.key] ?? ""} onChange={(e) => setOpts({ ...opts, [o.key]: e.target.value })} />}
+                  ) : <input className="input" type={o.key === "PASSWORD" ? "password" : "text"} required={o.key === "PASSWORD"} minLength={o.key === "PASSWORD" ? 10 : undefined} autoComplete={o.key === "PASSWORD" ? "new-password" : undefined} value={opts[o.key] ?? ""} onChange={(e) => setOpts({ ...opts, [o.key]: e.target.value })} />}
                 </label>
               ))}
             </div>

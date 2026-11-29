@@ -236,9 +236,11 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let buf = "";
+      let terminal = false;
+      let newBlock = true;
       for (;;) {
         const { value, done } = await reader.read();
-        if (done) break;
+        if (done) { if (!terminal) throw new Error("The reply stream closed early. Try again."); break; }
         buf += dec.decode(value, { stream: true });
         let cut;
         while ((cut = buf.indexOf("\n\n")) >= 0) {
@@ -251,11 +253,21 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
             setConvs((v) => [{ id: ev.id, title: ev.title, updated: Date.now(), model, count: 0 }, ...v.filter((c) => c.id !== ev.id)]);
           } else if (ev.type === "step") {
             const st: Step = ev.step;
-            if (st.kind === "status") patch<AiTurn>(id, (t) => ({ ...t, status: st.text ?? "thinking", detail: detailFor(st) }));
+            if (st.kind === "status") {
+              if (st.text === "writing") newBlock = true;
+              patch<AiTurn>(id, (t) => ({ ...t, status: st.text ?? "thinking", detail: detailFor(st) }));
+            } else if ((st.kind === "text" || st.kind === "delta") && st.text) {
+              const { text } = st;
+              const separate = newBlock || st.kind === "text";
+              newBlock = false;
+              patch<AiTurn>(id, (t) => ({ ...t, text: t.text + (t.text && separate ? "\n\n" : "") + text }));
+            }
             else if (st.kind === "tool") patch<AiTurn>(id, (t) => ({ ...t, steps: [...t.steps, st] }));
           } else if (ev.type === "done") {
+            terminal = true;
             patch<AiTurn>(id, (t) => ({ ...t, status: "done", detail: undefined, text: ev.reply, elapsed: Math.round((Date.now() - t.started) / 1000) }));
           } else if (ev.type === "error") {
+            terminal = true;
             patch<AiTurn>(id, (t) => ({ ...t, status: "error", detail: undefined, error: ev.message, elapsed: Math.round((Date.now() - t.started) / 1000) }));
           }
         }

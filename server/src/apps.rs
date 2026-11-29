@@ -25,6 +25,7 @@ const CATALOG: &[App] = &[
         opts: &[
             Opt { key: "TYPE", label: "Server type", default: "PAPER", choices: &["PAPER", "VANILLA", "FABRIC", "FORGE", "PURPUR"] },
             o("VERSION", "Version", "LATEST"),
+            o("HOST_PORT", "Host TCP port", "25565"),
             Opt { key: "MEMORY", label: "Memory", default: "4G", choices: &["2G", "3G", "4G", "6G", "8G"] },
             Opt { key: "MODE", label: "Game mode", default: "survival", choices: &["survival", "creative", "adventure"] },
             Opt { key: "DIFFICULTY", label: "Difficulty", default: "normal", choices: &["peaceful", "easy", "normal", "hard"] },
@@ -38,9 +39,11 @@ const CATALOG: &[App] = &[
     stop_grace_period: 60s
     tty: true
     stdin_open: true
-    ports: ["25565:25565"]
+    ports: ["{{HOST_PORT}}:25565/tcp"]
     environment:
       EULA: "TRUE"
+      SERVER_PORT: "25565"
+      ENABLE_RCON: "true"
       TYPE: "{{TYPE}}"
       VERSION: "{{VERSION}}"
       MEMORY: "{{MEMORY}}"
@@ -52,14 +55,14 @@ const CATALOG: &[App] = &[
 "# },
     App { id: "minecraft-bedrock", name: "Minecraft Bedrock", category: "Games", port: 19132, web: false,
         about: "Bedrock server for phones, consoles and Windows.",
-        opts: &[o("SERVER_NAME", "Server name", "Home Server"), Opt { key: "GAMEMODE", label: "Game mode", default: "survival", choices: &["survival", "creative"] }],
+        opts: &[o("HOST_PORT", "Host UDP port", "19132"), o("SERVER_NAME", "Server name", "Home Server"), Opt { key: "GAMEMODE", label: "Game mode", default: "survival", choices: &["survival", "creative"] }],
         compose: r#"services:
   bedrock:
     image: itzg/minecraft-bedrock-server:latest
     restart: unless-stopped
     stop_grace_period: 60s
-    ports: ["19132:19132/udp"]
-    environment: { EULA: "TRUE", SERVER_NAME: "{{SERVER_NAME}}", GAMEMODE: "{{GAMEMODE}}" }
+    ports: ["{{HOST_PORT}}:19132/udp"]
+    environment: { EULA: "TRUE", SERVER_PORT: "19132", SERVER_NAME: "{{SERVER_NAME}}", GAMEMODE: "{{GAMEMODE}}" }
     volumes: ["./data:/data"]
 "# },
     App { id: "jellyfin", name: "Jellyfin", category: "Media", port: 8096, web: true,
@@ -149,13 +152,13 @@ const CATALOG: &[App] = &[
 "# },
     App { id: "code-server", name: "VS Code (code-server)", category: "Dev", port: 8443, web: true,
         about: "VS Code in the browser, editing files on the server.",
-        opts: &[o("PASSWORD", "Password", "change-me"), o("WORKSPACE", "Folder to open", "/srv/nas")],
+        opts: &[o("PASSWORD", "Password", ""), o("WORKSPACE", "Folder to open", "/srv/nas")],
         compose: r#"services:
   code:
     image: lscr.io/linuxserver/code-server:latest
     restart: unless-stopped
     ports: ["8443:8443"]
-    environment: { PASSWORD: "{{PASSWORD}}", DEFAULT_WORKSPACE: /workspace }
+    environment: { PASSWORD: {{PASSWORD}}, DEFAULT_WORKSPACE: /workspace }
     volumes: ["./data:/config", "{{WORKSPACE}}:/workspace"]
 "# },
     App { id: "qbittorrent", name: "qBittorrent", category: "Downloads", port: 8085, web: true,
@@ -195,7 +198,8 @@ async fn compose(id: &str, args: &[&str]) -> Result<String, ApiErr> {
 
 pub async fn list() -> Json<Value> {
     let ps = crate::extra::sh("docker", &["ps", "-a", "--format", "{{.Label \"com.docker.compose.project\"}}|{{.State}}"]).await;
-    let addresses = crate::local_access::lan_addresses().await;
+    let (addresses, tailscale) = tokio::join!(crate::local_access::lan_addresses(), crate::extra::sh("tailscale", &["ip", "-4"]));
+    let tailscale = tailscale.trim().parse::<std::net::Ipv4Addr>().ok();
     let apps: Vec<Value> = CATALOG.iter().map(|a| {
         let project = format!("hs-{}", a.id);
         let states: Vec<&str> = ps.lines().filter_map(|l| l.split_once('|')).filter(|(p, _)| *p == project).map(|(_, s)| s).collect();
@@ -218,7 +222,7 @@ pub async fn list() -> Json<Value> {
             "options": [], "custom": true,
         }));
     }
-    Json(json!({ "apps": apps, "lan_ip": addresses.first(),
+    Json(json!({ "apps": apps, "lan_ip": addresses.first(), "tailscale_ip": tailscale,
         "docker": !crate::extra::sh("which", &["docker"]).await.trim().is_empty() }))
 }
 
@@ -230,13 +234,19 @@ pub async fn install(axum::extract::State(st): axum::extract::State<crate::AppSt
         let c = custom_load().await.into_iter().find(|c| c.id == id).ok_or((StatusCode::NOT_FOUND, "unknown app".into()))?;
         return start_custom(&st, &c).await;
     };
+    let _guard = CONFIGURE.lock().await;
     let mut yml = app.compose.to_string();
     for o in app.opts {
+        if o.key == "PASSWORD" {
+            yml = yml.replace("{{PASSWORD}}", &password_scalar(r.options.get(o.key).map(String::as_str).unwrap_or(""))?);
+            continue;
+        }
         let v = r.options.get(o.key).map(|s| s.trim()).filter(|s| !s.is_empty()).unwrap_or(o.default);
         // Values land inside quoted YAML or a volume path: refuse anything that could break out.
         if v.chars().any(|c| matches!(c, '"' | '\n' | '\r' | '\\' | '{' | '}' | '`' | '$')) {
             return Err((StatusCode::BAD_REQUEST, format!("{} has characters that aren't allowed", o.label)));
         }
+        if o.key == "HOST_PORT" { parse_host_port(v)?; }
         if !o.choices.is_empty() && !o.choices.contains(&v) {
             return Err((StatusCode::BAD_REQUEST, format!("{} must be one of {:?}", o.label, o.choices)));
         }
@@ -244,13 +254,89 @@ pub async fn install(axum::extract::State(st): axum::extract::State<crate::AppSt
     }
     let dir = root().join(&id);
     tokio::fs::create_dir_all(dir.join("data")).await.map_err(ise)?;
-    tokio::fs::write(dir.join("compose.yml"), yml).await.map_err(ise)?;
-    let out = compose(&id, &["-f", "compose.yml", "up", "-d", "--pull", "missing"]).await;
+    crate::write_state(&dir.join("compose.yml"), yml.as_bytes()).await.map_err(ise)?;
+    let out = compose(&id, &["-f", "compose.yml", "up", "-d", "--pull", "missing"]).await
+        .map_err(|error| if id == "code-server" { (error.0, "Could not start code-server. Check the Docker service and the app logs.".into()) } else { error });
     match &out {
         Ok(_) => crate::notify::push(&st, "success", format!("{} is running", app.name), format!("Installed on port {}.", app.port)).await,
         Err(e) => crate::notify::push(&st, "error", format!("{} failed to install", app.name), e.1.chars().take(200).collect::<String>()).await,
     }
     out
+}
+
+fn password_scalar(value: &str) -> Result<String, ApiErr> {
+    if value.trim() != value || value.chars().count() < 10 || value.len() > 1024 || value.chars().any(char::is_control) {
+        return Err((StatusCode::BAD_REQUEST, "Use at least 10 characters, without surrounding spaces or control characters.".into()));
+    }
+    // JSON strings are valid YAML double-quoted scalars. Compose also interpolates dollars.
+    serde_json::to_string(&value.replace('$', "$$")).map_err(ise)
+}
+
+fn parse_host_port(value: &str) -> Result<u16, ApiErr> {
+    value.parse::<u16>().ok().filter(|port| *port > 0)
+        .ok_or((StatusCode::BAD_REQUEST, "Enter a host port from 1 to 65535.".into()))
+}
+
+fn game_ports(id: &str) -> Option<(u16, &'static str)> {
+    match id { "minecraft" => Some((25565, "tcp")), "minecraft-bedrock" => Some((19132, "udp")), _ => None }
+}
+
+fn configured_manifest(id: &str, current: &str, value: &str) -> Result<String, ApiErr> {
+    let edited: Option<Vec<String>> = if id == "code-server" {
+        let password = password_scalar(value)?;
+        let prefix = "    environment: { PASSWORD: ";
+        let suffix = ", DEFAULT_WORKSPACE: /workspace }";
+        Some(current.lines().map(|line| {
+            if line.starts_with(prefix) && line.ends_with(suffix) { format!("{prefix}{password}{suffix}") }
+            else { line.to_string() }
+        }).collect())
+    } else if let Some((port, protocol)) = game_ports(id) {
+        let host = parse_host_port(value)?;
+        let prefix = "    ports: [\"";
+        let suffix = format!(":{port}/{protocol}\"]");
+        let legacy = format!(":{port}\"]");
+        let old_port = |line: &str| line.strip_prefix(prefix)
+            .and_then(|line| line.strip_suffix(&suffix).or_else(|| line.strip_suffix(&legacy)))
+            .and_then(|port| port.parse::<u16>().ok());
+        if !current.lines().any(|line| old_port(line).is_some()) {
+            return Err((StatusCode::CONFLICT, "The game port is no longer managed by Home Server.".into()));
+        }
+        Some(current.lines().map(|line| {
+            if old_port(line).is_some() { format!("{prefix}{host}{suffix}") }
+            else { line.to_string() }
+        }).collect())
+    } else { None };
+    let updated = edited.map(|lines| {
+        let mut manifest = format!("{}\n", lines.join("\n"));
+        if id == "minecraft" && !manifest.contains("      ENABLE_RCON:") {
+            manifest = manifest.replacen("      EULA: \"TRUE\"\n", "      EULA: \"TRUE\"\n      ENABLE_RCON: \"true\"\n", 1);
+        }
+        manifest
+    });
+    updated.filter(|next| next.trim_end() != current.trim_end())
+        .ok_or((StatusCode::CONFLICT, "The setting is unchanged or this Compose file is no longer managed by Home Server.".into()))
+}
+
+#[derive(Deserialize)]
+pub struct Configure { value: String }
+
+static CONFIGURE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+pub async fn configure(Path(id): Path<String>, Json(req): Json<Configure>) -> Result<&'static str, ApiErr> {
+    known_app(&id).await?;
+    let _guard = CONFIGURE.lock().await;
+    let path = root().join(&id).join("compose.yml");
+    let current = tokio::fs::read_to_string(&path).await.map_err(ise)?;
+    let updated = configured_manifest(&id, &current, &req.value)?;
+    crate::write_state(&path, updated.as_bytes()).await.map_err(ise)?;
+    if let Err(error) = compose(&id, &["-f", "compose.yml", "up", "-d", "--pull", "missing"]).await {
+        crate::write_state(&path, current.as_bytes()).await.map_err(ise)?;
+        let restored = compose(&id, &["-f", "compose.yml", "up", "-d"]).await.is_ok();
+        let status = if restored { "Previous app settings restored." } else { "Previous settings saved. Check the app logs and start it again." };
+        let detail = if id == "code-server" { "Could not recreate code-server.".into() } else { error.1 };
+        return Err((error.0, format!("{detail} {status}")));
+    }
+    Ok("Settings applied")
 }
 
 pub async fn action(Path((id, action)): Path<(String, String)>) -> Result<String, ApiErr> {
@@ -301,7 +387,7 @@ async fn game_command(id: &str, command: &str) -> Result<String, ApiErr> {
     if id == "minecraft-bedrock" {
         args.extend(command.split_ascii_whitespace());
     } else {
-        args.push(command);
+        args.extend(["--host", "127.0.0.1", command]);
     }
     tokio::time::timeout(std::time::Duration::from_secs(8), compose(id, &args)).await
         .map_err(|_| (StatusCode::GATEWAY_TIMEOUT, "Minecraft console did not respond.".into()))?
@@ -361,6 +447,16 @@ pub async fn details(Path(id): Path<String>) -> Result<Json<Value>, ApiErr> {
         } else { None }
     };
     let (stats, players) = tokio::join!(stats, players);
+    let endpoint = game_ports(&id).and_then(|(target, protocol)| {
+        containers.iter().filter(|row| row["State"] == "running").find_map(|row| {
+            let publisher = row["Publishers"].as_array()?.iter().find(|port| {
+                port["TargetPort"] == target && port["Protocol"] == protocol
+                    && port["PublishedPort"].as_u64().is_some_and(|port| port > 0)
+                    && !matches!(port["URL"].as_str(), Some("127.0.0.1" | "::1"))
+            })?;
+            Some(json!({ "port": publisher["PublishedPort"], "protocol": protocol }))
+        })
+    });
     let services: Vec<_> = containers.iter().map(|row| {
         let usage = stats.iter().find(|usage| usage["ID"].as_str()
             .is_some_and(|short| row["ID"].as_str().is_some_and(|id| id.starts_with(short))));
@@ -370,12 +466,24 @@ pub async fn details(Path(id): Path<String>) -> Result<Json<Value>, ApiErr> {
             "cpu": usage.map(|usage| &usage["CPUPerc"]), "memory": usage.map(|usage| &usage["MemUsage"]),
         })
     }).collect();
-    Ok(Json(json!({ "services": services, "players": players })))
+    Ok(Json(json!({ "services": services, "players": players, "endpoint": endpoint })))
 }
 
 #[cfg(test)]
 mod dashboard_tests {
     use super::*;
+
+    #[test]
+    fn configures_managed_apps_without_changing_volumes() {
+        let original = "    environment: { PASSWORD: \"change-me\", DEFAULT_WORKSPACE: /workspace }\n    volumes: [\"./data:/config\", \"/mnt/my-project:/workspace\"]\n";
+        let updated = configured_manifest("code-server", original, r#"correct$horse"battery"#).unwrap();
+        assert!(updated.contains(r#"correct$$horse\"battery"#));
+        assert!(updated.contains("/mnt/my-project:/workspace"));
+        assert!(password_scalar("  leading space").is_err());
+        let game = "    ports: [\"25565:25565\"]\n    volumes: [\"./data:/data\"]\n";
+        assert_eq!(configured_manifest("minecraft", game, "25566").unwrap(), "    ports: [\"25566:25565/tcp\"]\n    volumes: [\"./data:/data\"]\n");
+        assert!(configured_manifest("minecraft", game, "0").is_err());
+    }
 
     #[test]
     fn parses_compose_array_and_stream_output() {

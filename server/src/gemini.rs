@@ -22,6 +22,8 @@ remember things, schedule recurring tasks, install or define Docker apps, send n
 new AI model providers to this dashboard (Ollama, OpenRouter, OpenAI, Groq, LM Studio or any \
 OpenAI-compatible API) with add_ai_provider. When asked to integrate a model, do it end to end: install \
 or start what is needed, register it, then confirm the new model ids. \
+Use Markdown for structured answers, with fenced code blocks and blank lines around lists and tables. \
+When the owner explicitly asks you to remember something for future chats, call remember and report its result. \
 Be concise. Inspect before you change anything; prefer reversible steps; explain destructive \
 actions before taking them and ask the user first for anything that deletes data, exposes a \
 service publicly or changes credentials. Use web_search for anything current or that you are \
@@ -38,7 +40,6 @@ pub struct Step {
 
 impl Step {
     fn status(s: &str) -> Self { Step { kind: "status".into(), name: None, args: None, result: None, text: Some(s.into()) } }
-    fn text(t: String) -> Self { Step { kind: "text".into(), name: None, args: None, result: None, text: Some(t) } }
 }
 
 #[derive(Clone)]
@@ -71,7 +72,7 @@ async fn post(state: &AppState, model: &str, body: &Value) -> anyhow::Result<Val
     Ok(v)
 }
 
-pub async fn generate(state: &AppState, contents: &[Value], allow_spawn: bool, system: &str, opts: &Opts) -> anyhow::Result<Value> {
+pub async fn generate(state: &AppState, contents: &[Value], allow_spawn: bool, system: &str, opts: &Opts, mut on_text: impl FnMut(&str)) -> anyhow::Result<Value> {
     let mut body = json!({
         "systemInstruction": { "parts": [{ "text": system }] },
         "contents": contents,
@@ -80,8 +81,65 @@ pub async fn generate(state: &AppState, contents: &[Value], allow_spawn: bool, s
     if let Some(level) = opts.thinking {
         body["generationConfig"] = json!({ "thinkingConfig": { "thinkingLevel": level } });
     }
-    let v = post(state, &opts.model, &body).await?;
-    Ok(v["candidates"][0]["content"].clone())
+    let key = &state.config.gemini_key;
+    anyhow::ensure!(!key.is_empty(), "GEMINI_API_KEY is not set on the server");
+    let url = format!("https://generativelanguage.googleapis.com/v1beta/models/{}:streamGenerateContent?alt=sse", opts.model);
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(600)).build()?;
+    let mut response = client.post(url).header("x-goog-api-key", key).json(&body).send().await?;
+    let status = response.status();
+    if !status.is_success() {
+        let payload: Value = response.json().await.unwrap_or_default();
+        anyhow::bail!("Gemini {}: {}", status, payload["error"]["message"].as_str().unwrap_or("request failed"));
+    }
+    let mut buffer = Vec::new();
+    let mut event = String::new();
+    let mut parts = Vec::new();
+    let mut finished = false;
+    while let Some(chunk) = response.chunk().await? {
+        buffer.extend_from_slice(&chunk);
+        let mut consumed = 0;
+        while let Some(end) = buffer[consumed..].iter().position(|byte| *byte == b'\n') {
+            let line = std::str::from_utf8(&buffer[consumed..consumed + end])?.trim_end_matches('\r');
+            consumed += end + 1;
+            if let Some(data) = line.strip_prefix("data:") {
+                if !event.is_empty() { event.push('\n'); }
+                event.push_str(data.strip_prefix(' ').unwrap_or(data));
+            } else if line.is_empty() && !event.is_empty() {
+                finished |= accept_chunk(&event, &mut parts, &mut on_text)?;
+                event.clear();
+            }
+        }
+        buffer.drain(..consumed);
+        anyhow::ensure!(buffer.len() + event.len() <= 8 * 1024 * 1024, "Gemini returned an oversized stream event");
+    }
+    if !event.is_empty() { finished |= accept_chunk(&event, &mut parts, &mut on_text)?; }
+    anyhow::ensure!(finished && !parts.is_empty(), "Gemini ended the stream without a complete reply");
+    Ok(json!({ "role": "model", "parts": parts }))
+}
+
+fn accept_chunk(event: &str, parts: &mut Vec<Value>, on_text: &mut impl FnMut(&str)) -> anyhow::Result<bool> {
+    let payload: Value = serde_json::from_str(event)?;
+    if let Some(error) = payload["error"]["message"].as_str() { anyhow::bail!("Gemini: {error}"); }
+    let candidate = &payload["candidates"][0];
+    if let Some(incoming) = candidate["content"]["parts"].as_array() {
+        for part in incoming {
+            if let Some(text) = part["text"].as_str().filter(|text| !text.is_empty() && part["thought"] != true) {
+                on_text(text);
+            }
+            // Keep Gemini's signed and tool-call parts intact. Merge only plain text deltas.
+            if part.as_object().is_some_and(|object| object.len() == 1) {
+                if let (Some(text), Some(last)) = (part["text"].as_str(), parts.last_mut()) {
+                    if let Some(previous) = last.as_object().filter(|object| object.len() == 1)
+                        .and_then(|object| object.get("text")).and_then(Value::as_str) {
+                        last["text"] = json!(format!("{previous}{text}"));
+                        continue;
+                    }
+                }
+            }
+            parts.push(part.clone());
+        }
+    }
+    Ok(candidate["finishReason"].as_str().is_some_and(|reason| reason != "FINISH_REASON_UNSPECIFIED"))
 }
 
 fn status_for_tool(name: &str) -> &'static str {
@@ -107,7 +165,11 @@ where
 {
     for _ in 0..max_turns {
         on_step(Step::status("thinking"));
-        let content = generate(state, contents, allow_spawn, system, opts).await?;
+        let mut writing = false;
+        let content = generate(state, contents, allow_spawn, system, opts, |text| {
+            if !writing { on_step(Step::status("writing")); writing = true; }
+            on_step(Step { kind: "delta".into(), name: None, args: None, result: None, text: Some(text.into()) });
+        }).await?;
         let parts = content["parts"].as_array().cloned().unwrap_or_default();
         contents.push(content);
 
@@ -115,12 +177,7 @@ where
         let text: String = parts.iter().filter(|p| p["thought"] != true).filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("");
 
         if calls.is_empty() {
-            on_step(Step::status("writing"));
-            on_step(Step::text(text.clone()));
             return Ok(text);
-        }
-        if !text.trim().is_empty() {
-            on_step(Step::text(text));
         }
         let mut responses = vec![];
         for p in calls {
@@ -191,7 +248,7 @@ pub async fn stream(State(s): State<AppState>, Json(mut req): Json<ChatReq>) -> 
             Some(crate::conversations::lock(&conv.id).await)
         };
         let _ = tx.send(json!({ "type": "conversation", "id": conv.id, "title": conv.title }));
-        let req = ChatReq { history: std::mem::take(&mut conv.history), ..req };
+        let prior = conv.history.clone();
         let tools_used = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Step>::new()));
         let t2 = tx.clone();
         let tu = tools_used.clone();
@@ -199,16 +256,13 @@ pub async fn stream(State(s): State<AppState>, Json(mut req): Json<ChatReq>) -> 
             if st.kind == "tool" { if let Ok(mut v) = tu.lock() { v.push(st.clone()); } }
             let _ = t2.send(json!({ "type": "step", "step": st }));
         };
-        // History is kept in each backend's own format; switching between Gemini and another
-        // provider mid-chat starts that backend's history fresh.
-        let gemini_fmt = req.history.first().map(|h| h.get("parts").is_some()).unwrap_or(true);
         let (out, contents) = if let Some((p, model)) = provider {
-            let mut msgs = if gemini_fmt { vec![] } else { req.history };
+            let mut msgs = history_for(prior, &conv.turns, false);
             msgs.push(json!({ "role": "user", "content": req.message }));
             let r = crate::providers::run_loop(&s, &p, &model, &mut msgs, true, &system, 16, emit).await;
             (r, msgs)
         } else {
-            let mut contents = if gemini_fmt { req.history } else { vec![] };
+            let mut contents = history_for(prior, &conv.turns, true);
             contents.push(json!({ "role": "user", "parts": [{ "text": req.message }] }));
             let r = run_loop(&s, &mut contents, true, &system, 16, &opts, emit).await;
             (r, contents)
@@ -236,6 +290,52 @@ pub async fn stream(State(s): State<AppState>, Json(mut req): Json<ChatReq>) -> 
         rx.recv().await.map(|v| (Ok(Event::default().data(v.to_string())), rx))
     });
     Ok(Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(10))))
+}
+
+fn history_for(raw: Vec<Value>, turns: &[Value], gemini: bool) -> Vec<Value> {
+    if raw.first().is_some_and(|first| first.get("parts").is_some() == gemini) {
+        return raw;
+    }
+    let mut history: Vec<(bool, String)> = Vec::new();
+    for turn in turns.iter().rev().take(80).rev() {
+        let user = turn["role"] == "user";
+        let text = turn["text"].as_str().unwrap_or_default();
+        if text.trim().is_empty() || !turn["error"].is_null() { continue; }
+        if let Some((last_user, last_text)) = history.last_mut() {
+            if *last_user == user { last_text.push_str("\n\n"); last_text.push_str(text); continue; }
+        } else if !user { continue; }
+        history.push((user, text.into()));
+    }
+    history.into_iter().map(|(user, text)| {
+        if gemini { json!({ "role": if user { "user" } else { "model" }, "parts": [{ "text": text }] }) }
+        else { json!({ "role": if user { "user" } else { "assistant" }, "content": text }) }
+    }).collect()
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::*;
+    #[test]
+    fn handles_markdown_deltas_and_preserves_tool_signatures() {
+        let mut parts = Vec::new();
+        let mut markdown = String::new();
+        for data in [
+            json!({"candidates":[{"content":{"parts":[{"text":"hidden","thought":true},{"text":"## He"}]}}]}),
+            json!({"candidates":[{"content":{"parts":[{"text":"ading\n- Item"},{"functionCall":{"name":"remember","args":{"fact":"Atlas"}},"thoughtSignature":"opaque"}]},"finishReason":"STOP"}]}),
+        ] {
+            accept_chunk(&data.to_string(), &mut parts, &mut |text| markdown.push_str(text)).unwrap();
+        }
+        assert_eq!(markdown, "## Heading\n- Item");
+        assert_eq!(parts[1]["text"], markdown);
+        assert_eq!(parts[2]["thoughtSignature"], "opaque");
+    }
+
+    #[test]
+    fn rebuilds_context_for_another_provider_or_missing_history() {
+        let turns = [json!({"role":"user","text":"my NAS is called Atlas"}), json!({"role":"ai","text":"Got it"}), json!({"role":"ai","text":"","error":"offline"})];
+        assert_eq!(history_for(vec![json!({"parts":[]})], &turns, false)[0]["content"], "my NAS is called Atlas");
+        assert_eq!(history_for(vec![], &turns, true)[1], json!({"role":"model","parts":[{"text":"Got it"}]}));
+    }
 }
 
 /// Models this API key can use for chat, newest first, with the configured default on top.

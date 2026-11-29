@@ -119,6 +119,7 @@ async fn main() -> anyhow::Result<ExitCode> {
         .route("/api/power/:action", post(extra::power))
         .route("/api/apps", get(apps::list))
         .route("/api/apps/minecraft/command", post(apps::mc_command))
+        .route("/api/apps/:id/configure", post(apps::configure))
         .route("/api/apps/:id/details", get(apps::details))
         .route("/api/apps/:id/console", post(apps::console))
         .route("/api/apps/:id/install", post(apps::install))

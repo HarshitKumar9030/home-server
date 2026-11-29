@@ -799,3 +799,5 @@ html, body { overflow-x: clip; }
   .video-player .file-player-controls { padding-inline: 10px; }
   .image-dock .image-dimensions { display: none; }
 }
+.md ul { list-style-type: disc; }
+.md ol { list-style-type: decimal; }

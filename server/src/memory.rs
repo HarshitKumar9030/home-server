@@ -14,10 +14,8 @@ pub async fn load() -> Vec<String> {
     tokio::fs::read(path()).await.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
-async fn save(v: &[String]) {
-    let p = path();
-    if let Some(d) = p.parent() { let _ = tokio::fs::create_dir_all(d).await; }
-    let _ = tokio::fs::write(p, serde_json::to_vec_pretty(v).unwrap_or_default()).await;
+async fn save(v: &[String]) -> std::io::Result<()> {
+    crate::write_state(&path(), &serde_json::to_vec_pretty(v)?).await
 }
 
 pub async fn remember(fact: &str) -> Value {
@@ -25,9 +23,11 @@ pub async fn remember(fact: &str) -> Value {
     if fact.is_empty() || fact.len() > 500 { return json!({ "error": "fact must be 1 to 500 characters" }); }
     let _g = LOCK.lock().await;
     let mut v = load().await;
-    if !v.iter().any(|f| f == fact) { v.push(fact.to_string()); }
-    v.truncate(200);
-    save(&v).await;
+    if !v.iter().any(|f| f == fact) {
+        if v.len() >= 200 { return json!({ "error": "Memory is full. Remove an old note first." }); }
+        v.push(fact.to_string());
+    }
+    if save(&v).await.is_err() { return json!({ "error": "Could not save assistant memory." }); }
     json!({ "ok": true, "count": v.len() })
 }
 
@@ -37,7 +37,7 @@ pub async fn forget(query: &str) -> Value {
     let q = query.to_lowercase();
     let before = v.len();
     v.retain(|f| !f.to_lowercase().contains(&q));
-    save(&v).await;
+    if save(&v).await.is_err() { return json!({ "error": "Could not save assistant memory." }); }
     json!({ "removed": before - v.len() })
 }
 
