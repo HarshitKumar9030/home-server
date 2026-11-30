@@ -16,6 +16,7 @@ mod notify;
 mod memory;
 mod minecraft_status;
 mod providers;
+mod pterodactyl;
 mod schedules;
 mod todos;
 mod stats;
@@ -83,6 +84,11 @@ async fn main() -> anyhow::Result<ExitCode> {
         .init();
 
     let mut config = Config::from_env()?;
+    match tokio::fs::read_to_string(data_dir().join("dashboard-password")).await {
+        Ok(password) => config.password = password,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
+        Err(error) => return Err(error.into()),
+    }
     config.bind = local_access::listen_address(config.bind).await;
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     let config = Arc::new(config);
@@ -118,6 +124,12 @@ async fn main() -> anyhow::Result<ExitCode> {
         .route("/api/network", get(extra::network))
         .route("/api/updates", get(extra::updates))
         .route("/api/power/:action", post(extra::power))
+        .route("/api/game-servers", get(pterodactyl::list).post(pterodactyl::create))
+        .route("/api/game-servers/catalog", get(pterodactyl::catalog))
+        .route("/api/game-servers/:id/limits", post(pterodactyl::limits))
+        .route("/api/game-servers/:id/resources", get(pterodactyl::resources))
+        .route("/api/game-servers/:id/power", post(pterodactyl::power))
+        .route("/api/game-servers/:id/command", post(pterodactyl::command))
         .route("/api/apps", get(apps::list))
         .route("/api/apps/minecraft/command", post(apps::mc_command))
         .route("/api/apps/:id/configure", post(apps::configure))

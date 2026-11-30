@@ -23,6 +23,7 @@ import Logs from "@/components/Logs";
 import Network from "@/components/Network";
 import System from "@/components/System";
 import Apps from "@/components/Apps";
+import GameServers from "@/components/GameServers";
 
 // Browser-only, heavy views load on demand so the dashboard paints instantly.
 const Terminal = dynamic(() => import("@/components/Terminal"), { ssr: false });
@@ -34,6 +35,7 @@ const TABS = [
   { id: "ai", label: "Assistant", icon: Bot, sub: "Ask the assistant to check, install or fix things", group: "" },
   { id: "agents", label: "Agents", icon: Workflow, sub: "Background jobs run by Gemini", group: "" },
   { id: "apps", label: "Apps", icon: AppWindow, sub: "Launch Minecraft, Jellyfin and more in one click", group: "Server" },
+  { id: "games", label: "Game servers", icon: Server, sub: "Provision and manage servers with Pterodactyl", group: "Server" },
   { id: "storage", label: "Storage", icon: FolderOpen, sub: "NAS files, shares and disks", group: "Server" },
   { id: "docker", label: "Containers", icon: Boxes, sub: "Docker", group: "Server" },
   { id: "services", label: "Services", icon: Server, sub: "systemd units", group: "Server" },
@@ -170,6 +172,7 @@ export default function Home() {
                 {tab === "overview" && <Overview onAsk={() => go("ai")} go={(t) => go(t as Tab)} />}
                 {tab === "agents" && <Agents />}
                 {tab === "apps" && <Apps />}
+                {tab === "games" && <GameServers />}
                 {tab === "browser" && <Browser />}
                 {tab === "storage" && <Storage />}
                 {tab === "docker" && <Docker />}

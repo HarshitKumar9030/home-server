@@ -92,6 +92,28 @@ For an installation made before the headless service update, refresh the systemd
 
 The dashboard and TigerVNC run as systemd system services at boot in either mode. In headless mode, the machine can boot, reboot and shut down without a desktop login. The Minecraft lifecycle service lets running Java and Bedrock worlds save before Docker stops, then starts those same containers on the next boot. Servers you stopped manually stay stopped.
 
+## Pterodactyl game servers
+
+Home Server can connect to a Pterodactyl 1.x Panel with a configured Wings node. **Game servers** lists the Panel's servers, creates additional instances from any available egg, and lets you choose a free IP and port and set CPU, memory and disk limits. With a Client API key for the server owner, you can also read live resource usage, control power and send console commands. Open the full Panel for the live console, files, backups and schedules. Existing Home Server Docker apps and their data stay in place.
+
+1. Follow the official [Panel installation](https://docs.pterodactyl.io/v1/panel/getting-started) and [Wings setup](https://docs.pterodactyl.io/v1/wings/installing) guides if you do not have them running. Add at least one free allocation to the node for each server you plan to create. Choose ports that your existing Docker apps are not using.
+2. Add these values to `server/.env` on the Home Server host. Use HTTPS for a remote Panel. HTTP is supported for a Panel reached on localhost.
+
+   ```dotenv
+   HS_PTERODACTYL_URL=https://panel.example.com/
+   HS_PTERODACTYL_APPLICATION_KEY=
+   HS_PTERODACTYL_CLIENT_KEY=
+   HS_PTERODACTYL_OWNER_ID=
+   ```
+
+   Give the Application API key read access to servers, nodes, nests, eggs and allocations, plus server write access for creation and limit changes. The owner ID is the Panel's numeric user ID. The optional Client API key belongs to a Panel user authorized on the servers you want to control.
+
+3. Restart Home Server and open **Game servers**. Choose the game template, node, address and limits for each instance. CPU `100%` is one full core, and memory and disk are in MiB.
+
+## Dashboard password
+
+Use **System → Dashboard password** to change the password while signed in. Password changes are saved in `~/.local/share/home-server/dashboard-password` under the service account and take precedence over `HS_PASSWORD` in `server/.env`. For local recovery, set `HS_PASSWORD` in `server/.env`, move the password override out of that directory, and restart the Home Server service.
+
 ## Image generation
 
 Select **Create image** in the assistant, choose an image model, and describe what you want. Images are stored on the server with the chat and can be downloaded from the conversation. Gemini uses the configured `GEMINI_API_KEY`. OpenAI uses a configured OpenAI provider on System or `OPENAI_IMAGE_API_KEY` in `server/.env`. For Grok Imagine, add the Grok provider with an xAI key in System or set `XAI_API_KEY` in `server/.env` and restart. Your provider may require image-model access and billing.

@@ -162,20 +162,18 @@ pub struct PwChange { current: String, new: String }
 
 pub async fn change_password(axum::extract::State(s): axum::extract::State<crate::AppState>, Json(p): Json<PwChange>) -> Result<&'static str, ApiErr> {
     tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-    let cur = s.password.read().await.clone();
-    if !crate::auth::constant_eq(p.current.as_bytes(), cur.as_bytes()) {
-        return Err((StatusCode::UNAUTHORIZED, "Current password is wrong".into()));
+    let mut current = s.password.write().await;
+    if !crate::auth::constant_eq(p.current.as_bytes(), current.as_bytes()) {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "Current password is incorrect.".into()));
     }
-    if p.new.chars().count() < 10 || p.new.contains(['\n', '\r']) {
-        return Err((StatusCode::BAD_REQUEST, "Use at least 10 characters".into()));
+    if p.new.chars().count() < 10 || p.new.len() > 1024 || p.new.chars().any(char::is_control) {
+        return Err((StatusCode::BAD_REQUEST, "Use at least 10 characters and no control characters.".into()));
     }
-    let env_path = std::env::var("HS_ENV_FILE").unwrap_or_else(|_| ".env".into());
-    let old = tokio::fs::read_to_string(&env_path).await.unwrap_or_default();
-    let quoted = format!("HS_PASSWORD=\"{}\"", p.new.replace('\\', "\\\\").replace('"', "\\\""));
-    let mut found = false;
-    let mut lines: Vec<String> = old.lines().map(|l| if l.starts_with("HS_PASSWORD=") { found = true; quoted.clone() } else { l.to_string() }).collect();
-    if !found { lines.push(quoted); }
-    tokio::fs::write(&env_path, lines.join("\n") + "\n").await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    *s.password.write().await = p.new;
+    crate::write_state(&crate::data_dir().join("dashboard-password"), p.new.as_bytes()).await
+        .map_err(|error| {
+            tracing::error!(%error, "could not save dashboard password");
+            (StatusCode::INTERNAL_SERVER_ERROR, "Could not save the new password.".into())
+        })?;
+    *current = p.new;
     Ok("ok")
 }

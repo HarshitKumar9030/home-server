@@ -101,7 +101,7 @@ svg { flex: none; }
 }
 
 /* ---------- Shell: a window on the ground, sidebar the full height ---------- */
-.shell { display: grid; grid-template-columns: 224px minmax(0, 1fr); height: 100vh; }
+.shell { display: grid; grid-template-columns: 224px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100dvh; overflow: hidden; }
 .side { display: flex; flex-direction: column; gap: 2px; padding: 14px 10px; background: var(--ss-chrome); border-right: 1px solid var(--ss-line); overflow-y: auto; }
 .wordmark { padding: 6px 10px 16px; font-weight: 650; font-size: 15px; letter-spacing: -0.02em; color: var(--ss-text-strong); display: flex; align-items: baseline; gap: 8px; }
 .wordmark span { font-weight: 400; font-size: 12px; color: var(--ss-text-faint); letter-spacing: 0; }
@@ -116,7 +116,7 @@ svg { flex: none; }
 .powered { padding: 10px 10px 2px; font-size: 12px; color: var(--ss-text-faint); }
 .powered b { color: var(--ss-text-strong); font-weight: 600; }
 
-.main { overflow: auto; display: flex; flex-direction: column; background: var(--ss-canvas); min-width: 0; }
+.main { overflow: auto; min-height: 0; overscroll-behavior-y: contain; display: flex; flex-direction: column; background: var(--ss-canvas); min-width: 0; }
 .top { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 28px; border-bottom: 1px solid var(--ss-line); position: sticky; top: 0; background: color-mix(in srgb, var(--ss-canvas) 86%, transparent); backdrop-filter: blur(14px); z-index: 5; flex: none; }
 .top-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 .top-sub { color: var(--ss-text-faint); }
@@ -368,7 +368,7 @@ tr:hover .row-actions { opacity: 1; }
 /* Shader colours, one plain hex set per theme */
 
 /* ---------- Motion surfaces ---------- */
-.page { min-height: 0; height: 100%; }
+.page { min-height: 0; flex: 1 0 auto; }
 .nav { position: relative; }
 .nav[data-active] { background: none; }
 .nav-pill { position: absolute; inset: 0; border-radius: var(--ss-radius-sm); background: var(--ss-ink-2); z-index: 0; }
@@ -801,3 +801,18 @@ html, body { overflow-x: clip; }
 }
 .md ul { list-style-type: disc; }
 .md ol { list-style-type: decimal; }
+
+.game-dialog { padding: 20px; overflow-y: auto; }
+.game-dialog h2 { margin: 0; font-size: 17px; font-weight: 650; }
+.game-dialog label, .game-command label { display: grid; gap: 6px; min-width: 0; color: var(--ss-text); }
+.game-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; }
+.game-actions { justify-content: flex-end; }
+.game-options summary { cursor: pointer; margin-bottom: 10px; }
+.game-resource-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-block: 12px; }
+.game-resource-grid > div { display: grid; gap: 4px; border-radius: var(--ss-radius-md); padding: 9px; background: var(--ss-well); }
+.game-resource-grid span { color: var(--ss-text); font-size: 11px; }
+.game-resource-grid strong { font-size: 13px; font-variant-numeric: tabular-nums; }
+.game-live { border-top: 1px solid var(--ss-line); padding-top: 12px; margin-top: 12px; }
+.game-live p { margin: 0; }
+.game-command { display: grid; gap: 6px; }
+.game-command .input { width: auto; min-width: 0; flex: 1 1 150px; }
