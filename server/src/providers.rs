@@ -135,11 +135,15 @@ where
 {
     let url = format!("{}/chat/completions", provider.base_url);
     let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build()?;
-    for _ in 0..max_turns {
+    for turn in 0..=max_turns {
+        let final_turn = turn == max_turns;
         on_step(Step { kind: "status".into(), name: None, args: None, result: None, text: Some("thinking".into()) });
         let mut all = vec![json!({ "role": "system", "content": system })];
         all.extend(messages.iter().cloned());
         let mut req = client.post(&url).json(&json!({ "model": model, "messages": all, "tools": openai_tools(allow_spawn) }));
+        if final_turn {
+            req = client.post(&url).json(&json!({"model":model,"messages":all,"tools":openai_tools(allow_spawn),"tool_choice":"none"}));
+        }
         if !provider.api_key.is_empty() { req = req.bearer_auth(&provider.api_key); }
         let res = req.send().await?;
         let status = res.status();
@@ -160,6 +164,7 @@ where
         if !text.trim().is_empty() {
             on_step(Step { kind: "text".into(), name: None, args: None, result: None, text: Some(text) });
         }
+        anyhow::ensure!(!final_turn, "The model did not finish after the tool limit");
         for c in calls {
             let name = c["function"]["name"].as_str().unwrap_or_default().to_string();
             let args: Value = c["function"]["arguments"].as_str().and_then(|s| serde_json::from_str(s).ok())

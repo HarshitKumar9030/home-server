@@ -122,9 +122,27 @@ async fn launch(s: &Session) -> Result<(), ApiErr> {
         "--lang=en-US".into(),
     ].into_iter().map(Into::into).collect();
     let tabs: Vec<String> = s.tabs.iter().filter(|u| !u.is_empty() && !u.starts_with("devtools://")).cloned().collect();
-    if tabs.is_empty() { args.push("https://www.google.com".into()) } else { args.extend(tabs) }
+    args.push(tabs.first().cloned().unwrap_or_else(|| "about:blank".into()));
     let out = tokio::process::Command::new("systemd-run").args(&args).output().await.map_err(ise)?;
-    if out.status.success() { Ok(()) } else { Err(ise(String::from_utf8_lossy(&out.stderr))) }
+    if !out.status.success() { return Err(ise(String::from_utf8_lossy(&out.stderr))); }
+    if tabs.len() > 1 {
+        let client = reqwest::Client::builder().timeout(Duration::from_secs(2)).build().map_err(ise)?;
+        let endpoint = format!("http://127.0.0.1:{}/json/version", s.port);
+        for _ in 0..30 {
+            if let Ok(response) = client.get(&endpoint).send().await {
+                if let Ok(version) = response.json::<Value>().await {
+                    if let Some(ws) = version["webSocketDebuggerUrl"].as_str() {
+                        for url in tabs.iter().skip(1) {
+                            let _ = cdp_once(ws, "Target.createTarget", json!({"url": url})).await;
+                        }
+                        break;
+                    }
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    }
+    Ok(())
 }
 
 async fn targets(port: u16) -> Option<Vec<Value>> {

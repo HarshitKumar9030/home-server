@@ -351,6 +351,12 @@ pub async fn create(Json(req): Json<Create>) -> Result<(StatusCode, Json<Value>)
     ))
 }
 
+pub async fn delete(Path(id): Path<u64>) -> Result<StatusCode, ApiError> {
+    let panel = configured()?;
+    panel.request(Method::DELETE, &format!("{APP}servers/{id}"), &[], None).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn limits(
     Path(id): Path<u64>,
     Json(limits): Json<Limits>,

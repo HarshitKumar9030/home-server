@@ -126,6 +126,7 @@ async fn main() -> anyhow::Result<ExitCode> {
         .route("/api/power/:action", post(extra::power))
         .route("/api/game-servers", get(pterodactyl::list).post(pterodactyl::create))
         .route("/api/game-servers/catalog", get(pterodactyl::catalog))
+        .route("/api/game-servers/:id", axum::routing::delete(pterodactyl::delete))
         .route("/api/game-servers/:id/limits", post(pterodactyl::limits))
         .route("/api/game-servers/:id/resources", get(pterodactyl::resources))
         .route("/api/game-servers/:id/power", post(pterodactyl::power))

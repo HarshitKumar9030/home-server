@@ -125,6 +125,7 @@ function Answer({ text, sources }: { text: string; sources: WebSource[] }) {
 
 export default function Assistant({ onAgents }: { onAgents: () => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [resuming, setResuming] = useState<string | null>(null);
   const [convId, setConvId] = useState<string | null>(null);
   const [convs, setConvs] = useState<Conv[]>([]);
   const [desktopList, setDesktopList] = useState(true);
@@ -148,17 +149,26 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
   useEffect(() => { try { localStorage.setItem("hs-chats-open", desktopList ? "1" : "0"); } catch {} }, [desktopList]);
   useEffect(() => { try { if (convId) localStorage.setItem("hs-chat", convId); else localStorage.removeItem("hs-chat"); } catch {} }, [convId]);
 
-  const openConv = async (id: string) => {
-    if (busy) return;
+  const openConv = async (id: string, refresh = false) => {
+    if (busy && !refresh) return;
     try {
-      const c = await api<{ id: string; turns: { role: "user" | "ai"; text: string; steps?: Step[]; error?: string; elapsed?: number; image?: string; image_model?: string }[] }>(`/api/conversations/${id}`);
+      const c = await api<{ id: string; updated: number; turns: { pending?: boolean; role: "user" | "ai"; text: string; steps?: Step[]; error?: string; elapsed?: number; image?: string; image_model?: string }[] }>(`/api/conversations/${id}`);
+      const pending = c.turns.at(-1)?.pending && Date.now() - c.updated < 31 * 60_000;
+      if (refresh && pending) return;
+      setResuming(pending ? c.id : null);
+      setBusy(Boolean(pending));
       setConvId(c.id);
       setMobileList(false);
       setTurns(c.turns.map((t) => t.role === "user"
         ? { role: "user", id: ++seq.current, text: t.text }
-        : { role: "ai", id: ++seq.current, status: t.error ? "error" : "done", steps: t.steps ?? [], text: t.text, error: t.error, started: 0, elapsed: t.elapsed, image: t.image, image_model: t.image_model }));
-    } catch { setConvId(null); }
+        : { role: "ai", id: ++seq.current, status: t.pending && pending ? "thinking" : t.error || t.pending ? "error" : "done", steps: t.steps ?? [], text: t.text, error: t.error ?? (t.pending && !pending ? "The reply was interrupted." : undefined), started: t.pending ? c.updated : 0, elapsed: t.elapsed, image: t.image, image_model: t.image_model }));
+    } catch { if (!refresh) setConvId(null); }
   };
+  useEffect(() => {
+    if (!resuming) return;
+    const timer = window.setInterval(() => void openConv(resuming, true), 2500);
+    return () => window.clearInterval(timer);
+  }, [resuming]); // eslint-disable-line react-hooks/exhaustive-deps
   const newChat = () => { if (!busy) { setConvId(null); setTurns([]); setMobileList(false); } };
   const removeConv = async (c: Conv) => {
     if (!(await dialog.confirm({ title: "Delete this chat?", body: `"${c.title}" will be removed from the server.`, confirm: "Delete", danger: true, icon: <Trash2 size={18} /> }))) return;
@@ -274,7 +284,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
       }
     } catch (e) {
       const stopped = (e as Error).name === "AbortError";
-      patch<AiTurn>(id, (t) => ({ ...t, status: stopped ? "done" : "error", error: stopped ? undefined : (e as Error).message, text: t.text || (stopped ? "Stopped." : ""), elapsed: Math.round((Date.now() - t.started) / 1000) }));
+      patch<AiTurn>(id, (t) => ({ ...t, status: stopped ? "done" : "error", error: stopped ? undefined : (e as Error).message, text: t.text || (stopped ? "Stopped waiting. The reply may still finish on the server." : ""), elapsed: Math.round((Date.now() - t.started) / 1000) }));
     } finally { setBusy(false); abort.current = null; loadConvs(); }
   };
 
@@ -428,7 +438,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
           onSubmit={submit}
           status={busy ? "streaming" : "idle"}
           disabled={image && (!imageModel || imageModelsLoading || !!imageModelsError) && !busy}
-          onStop={() => { if (abort.current) abort.current.abort(); else toast.info("A web search can't be stopped midway"); }}
+          onStop={() => { if (abort.current) abort.current.abort(); else toast.info(resuming ? "This reply is running on the server." : "A web search can't be stopped midway"); }}
           efforts={mode === "chat" ? EFFORTS : [EFFORTS[0]]}
           placeholder={image ? "Describe the image you want" : web ? SEARCH_PLACEHOLDERS : PLACEHOLDERS}
           hint={mode === "chat" ? "Hold to think harder" : null}

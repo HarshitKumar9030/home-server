@@ -178,6 +178,16 @@ function ServerCard({ server, panel, clientEnabled, reload }: { server: Game; pa
     <div className="row-gap">
       {server.identifier && <a className="btn" href={new URL(`server/${encodeURIComponent(server.identifier)}`, panel).href} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Open in Panel</a>}
       <button ref={editButton} className="btn" disabled={busy} onClick={() => { setLimits(server.limits); setLimitError(""); setEditing(true); }}>Edit limits</button>
+      <button className="btn ghost" disabled={busy} onClick={async () => {
+        if (!await dialog.confirm({ title: `Delete ${server.name}?`, body: "This permanently deletes the server and its files.", confirm: "Delete server", danger: true })) return;
+        setBusy(true);
+        try {
+          await api(prefix, { method: "DELETE" });
+          toast.success("Server deleted");
+          reload();
+        } catch (error) { toast.error((error as Error).message); }
+        finally { setBusy(false); }
+      }}>Delete server</button>
       {clientEnabled && <button className="btn ghost" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? "Hide controls" : "Server controls"}</button>}
     </div>
     {expanded && <div className="game-live stack">

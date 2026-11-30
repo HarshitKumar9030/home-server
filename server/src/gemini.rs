@@ -72,12 +72,15 @@ async fn post(state: &AppState, model: &str, body: &Value) -> anyhow::Result<Val
     Ok(v)
 }
 
-pub async fn generate(state: &AppState, contents: &[Value], allow_spawn: bool, system: &str, opts: &Opts, mut on_text: impl FnMut(&str)) -> anyhow::Result<Value> {
+pub async fn generate(state: &AppState, contents: &[Value], allow_spawn: bool, final_turn: bool, system: &str, opts: &Opts, mut on_text: impl FnMut(&str)) -> anyhow::Result<Value> {
     let mut body = json!({
         "systemInstruction": { "parts": [{ "text": system }] },
         "contents": contents,
         "tools": tools::declarations(allow_spawn),
     });
+    if final_turn {
+        body["toolConfig"] = json!({"functionCallingConfig":{"mode":"NONE"}});
+    }
     if let Some(level) = opts.thinking {
         body["generationConfig"] = json!({ "thinkingConfig": { "thinkingLevel": level } });
     }
@@ -163,10 +166,11 @@ pub async fn run_loop<F>(
 where
     F: FnMut(Step) + Send,
 {
-    for _ in 0..max_turns {
+    for turn in 0..=max_turns {
+        let final_turn = turn == max_turns;
         on_step(Step::status("thinking"));
         let mut writing = false;
-        let content = generate(state, contents, allow_spawn, system, opts, |text| {
+        let content = generate(state, contents, allow_spawn, final_turn, system, opts, |text| {
             if !writing { on_step(Step::status("writing")); writing = true; }
             on_step(Step { kind: "delta".into(), name: None, args: None, result: None, text: Some(text.into()) });
         }).await?;
@@ -179,6 +183,7 @@ where
         if calls.is_empty() {
             return Ok(text);
         }
+        anyhow::ensure!(!final_turn, "The model did not finish after the tool limit");
         let mut responses = vec![];
         for p in calls {
             let name = p["functionCall"]["name"].as_str().unwrap_or_default().to_string();
@@ -247,8 +252,17 @@ pub async fn stream(State(s): State<AppState>, Json(mut req): Json<ChatReq>) -> 
         } else {
             Some(crate::conversations::lock(&conv.id).await)
         };
-        let _ = tx.send(json!({ "type": "conversation", "id": conv.id, "title": conv.title }));
         let prior = conv.history.clone();
+        let previous_turns = conv.turns.clone();
+        conv.turns.push(json!({"role":"user","text":req.message}));
+        conv.turns.push(json!({"role":"ai","text":"","pending":true}));
+        conv.updated = now;
+        if let Err(error) = crate::conversations::save_checked(&conv).await {
+            tracing::error!(%error, "could not save pending chat");
+            let _ = tx.send(json!({"type":"error","message":"Could not save the chat"}));
+            return;
+        }
+        let _ = tx.send(json!({ "type": "conversation", "id": conv.id, "title": conv.title }));
         let tools_used = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Step>::new()));
         let t2 = tx.clone();
         let tu = tools_used.clone();
@@ -256,20 +270,23 @@ pub async fn stream(State(s): State<AppState>, Json(mut req): Json<ChatReq>) -> 
             if st.kind == "tool" { if let Ok(mut v) = tu.lock() { v.push(st.clone()); } }
             let _ = t2.send(json!({ "type": "step", "step": st }));
         };
-        let (out, contents) = if let Some((p, model)) = provider {
-            let mut msgs = history_for(prior, &conv.turns, false);
-            msgs.push(json!({ "role": "user", "content": req.message }));
-            let r = crate::providers::run_loop(&s, &p, &model, &mut msgs, true, &system, 16, emit).await;
-            (r, msgs)
-        } else {
-            let mut contents = history_for(prior, &conv.turns, true);
-            contents.push(json!({ "role": "user", "parts": [{ "text": req.message }] }));
-            let r = run_loop(&s, &mut contents, true, &system, 16, &opts, emit).await;
-            (r, contents)
-        };
+        let outcome = tokio::time::timeout(Duration::from_secs(1800), async {
+            if let Some((p, model)) = provider {
+                let mut msgs = history_for(prior, &previous_turns, false);
+                msgs.push(json!({ "role": "user", "content": req.message }));
+                let r = crate::providers::run_loop(&s, &p, &model, &mut msgs, true, &system, 16, emit).await;
+                (r, msgs)
+            } else {
+                let mut contents = history_for(prior, &previous_turns, true);
+                contents.push(json!({ "role": "user", "parts": [{ "text": req.message }] }));
+                let r = run_loop(&s, &mut contents, true, &system, 16, &opts, emit).await;
+                (r, contents)
+            }
+        }).await;
+        let (out, contents) = outcome.unwrap_or_else(|_| (Err(anyhow::anyhow!("The reply timed out")), Vec::new()));
         let elapsed = (chrono::Utc::now().timestamp_millis() - now) / 1000;
         let steps: Vec<Step> = tools_used.lock().map(|v| v.clone()).unwrap_or_default();
-        conv.turns.push(json!({ "role": "user", "text": req.message }));
+        conv.turns.pop();
         conv.model = opts.model.clone();
         conv.updated = chrono::Utc::now().timestamp_millis();
         let _ = match out {
