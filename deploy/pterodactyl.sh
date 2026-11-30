@@ -113,6 +113,34 @@ UNIT
     systemctl enable wings
     echo "Register a node in the Panel and install its configuration before starting Wings."
     ;;
+  minecraft-fix)
+    config=/etc/pterodactyl/config.yml
+    test -f "$config"
+    docker network inspect pterodactyl_nw >/dev/null
+    docker run --rm --network pterodactyl_nw ghcr.io/pterodactyl/installers:alpine \
+      curl -fsS --max-time 15 -o /dev/null https://launchermeta.mojang.com/mc/game/version_manifest.json
+    docker manifest inspect ghcr.io/pterodactyl/yolks:java_25 >/dev/null
+    docker exec "$container" php -r '
+      require "vendor/autoload.php";
+      $app = require "bootstrap/app.php";
+      $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+      $egg = Pterodactyl\Models\Egg::where("name", "Vanilla Minecraft")->firstOrFail();
+      $images = ["Java 25" => "ghcr.io/pterodactyl/yolks:java_25"] + $egg->docker_images;
+      if ($egg->docker_images !== $images) {
+          $egg->docker_images = $images;
+          $egg->saveOrFail();
+      }
+    '
+    # Only replace the known Wings defaults. Preserve custom DNS settings.
+    if grep -A2 '^    dns:$' "$config" | grep -q '^    - 1\.0\.0\.1$' &&
+       grep -A1 '^    dns:$' "$config" | grep -q '^    - 1\.1\.1\.1$'; then
+      cp -a -- "$config" "$config.pre-installer-dns.$(date +%s)"
+      sed -i '/^    dns:$/ { N; N; s/^    dns:\n    - 1\.1\.1\.1\n    - 1\.0\.0\.1$/    dns: []/; }' "$config"
+      systemctl restart wings
+      systemctl is-active --quiet wings
+    fi
+    echo "Vanilla Minecraft now offers Java 25. Check the Wings log if installation still fails."
+    ;;
   serve)
     dns=$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
     [[ $dns =~ ^[a-zA-Z0-9.-]+\.ts\.net$ ]] || exit 1
@@ -124,5 +152,5 @@ UNIT
     systemd-run --on-active=3s /bin/systemctl restart home-server.service
     printf 'Private panel URL: https://%s:9080/\n' "$dns"
     ;;
-  *) echo "Usage: $0 {panel|admin|wings|serve}" >&2; exit 2 ;;
+  *) echo "Usage: $0 {panel|admin|wings|minecraft-fix|serve}" >&2; exit 2 ;;
 esac

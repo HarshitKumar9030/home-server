@@ -8,7 +8,7 @@ USER_NAME="$(id -un)"
 
 echo "==> System packages"
 sudo apt-get update -y
-sudo apt-get install -y build-essential pkg-config curl git openssh-server xrdp \
+sudo apt-get install -y build-essential pkg-config curl git rsync openssh-server xrdp \
   tigervnc-standalone-server tigervnc-common dbus-x11
 
 echo "==> Docker and Chromium (apps and remote browsers)"

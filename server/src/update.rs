@@ -17,7 +17,13 @@ async fn git(args: &[&str]) -> String {
 
 pub async fn status() -> Json<Value> {
     let _ = tokio::time::timeout(std::time::Duration::from_secs(15), git(&["fetch", "--quiet"])).await;
-    let current = option_env!("HS_BUILD_REVISION").unwrap_or_default();
+    let applied = tokio::fs::read_to_string(root().join("server/target/release/.home-server-revision"))
+        .await.unwrap_or_default();
+    let current = if applied.trim().is_empty() {
+        option_env!("HS_BUILD_REVISION").unwrap_or_default()
+    } else {
+        applied.trim()
+    };
     let upstream = git(&["rev-parse", "@{u}"]).await;
     let range = format!("{current}..{upstream}");
     let behind: u32 = if current.is_empty() || upstream.is_empty() { 0 } else {
@@ -54,7 +60,6 @@ pub async fn start() -> Result<Json<Value>, (StatusCode, String)> {
         .args(["--user", "--collect", "--unit=hs-update", "--property=Type=exec", "--property=StandardError=inherit"])
         .arg(format!("--property=StandardOutput=truncate:{}", log_path().display()))
         .arg(&script)
-        .arg("--force")
         .output().await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     if out.status.success() { Ok(Json(json!({ "ok": true }))) }
     else { Err((StatusCode::INTERNAL_SERVER_ERROR, String::from_utf8_lossy(&out.stderr).trim().to_string())) }

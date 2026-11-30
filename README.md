@@ -179,3 +179,16 @@ described above. On a host already connected to Tailscale,
 the dashboard's Panel link. Connect your browser device to the same tailnet.
 The Panel link covers the Panel web app. Browser console and file transfers also
 need client access to the Wings endpoint.
+
+If Minecraft installation logs show DNS timeouts, run
+`sudo deploy/pterodactyl.sh minecraft-fix` on the host. It first verifies
+download access from the Wings Docker network, then clears the known failing
+Wings DNS defaults and adds Java 25 to the Vanilla template. This keeps existing
+server files and does not create a game server.
+
+System updates rebuild the dashboard only when files under `web/` change and
+rebuild and restart the Rust service only when files under `server/` change.
+Dashboard builds go to a staging directory before publication. The updater
+requires `rsync`, which the installer includes. Existing hosts missing it can
+install it with `sudo apt-get install rsync`. For a full manual rebuild, run
+`./deploy/update.sh --force`.
