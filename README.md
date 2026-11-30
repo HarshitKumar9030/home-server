@@ -192,3 +192,11 @@ Dashboard builds go to a staging directory before publication. The updater
 requires `rsync`, which the installer includes. Existing hosts missing it can
 install it with `sudo apt-get install rsync`. For a full manual rebuild, run
 `./deploy/update.sh --force`.
+
+For an existing public Panel Funnel on 8443 with a private HTTP Wings node,
+install nginx and run `sudo deploy/pterodactyl.sh console-funnel 172.20.0.1:8081`,
+substituting the actual private Wings endpoint. This adds a same-origin console
+WebSocket route and preserves the Panel's private Wings API connection. The
+route checks the Panel origin and relies on Wings to validate each console
+token. This recipe assumes Wings uses the local Panel URL
+`http://127.0.0.1:9080`.

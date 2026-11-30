@@ -1,0 +1,38 @@
+map $http_origin $hs_console_origin_ok {
+    default 0;
+    "https://PANEL_HOST" 1;
+}
+
+server {
+    listen 127.0.0.1:9081;
+    server_name _;
+
+    location ~ "^/api/servers/[0-9a-fA-F-]{36}/ws$" {
+        if ($hs_console_origin_ok = 0) { return 403; }
+        if ($http_upgrade !~* "^websocket$") { return 426; }
+        proxy_pass http://WINGS_ADDRESS;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        # Wings knows the internal Panel URL. The browser origin was checked above.
+        proxy_set_header Origin http://127.0.0.1:9080;
+        proxy_set_header Cookie "";
+        proxy_read_timeout 300s;
+    }
+
+    location ~ "^/api/client/servers/[^/]+/websocket$" {
+        proxy_pass http://127.0.0.1:9080;
+        proxy_set_header Host PANEL_HOST;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Accept-Encoding "";
+        sub_filter_types application/json;
+        sub_filter 'ws://WINGS_ADDRESS/api/servers/' 'wss://PANEL_HOST/api/servers/';
+        sub_filter 'ws:\\/\\/WINGS_ADDRESS\\/api\\/servers\\/' 'wss:\\/\\/PANEL_HOST\\/api\\/servers\\/';
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:9080;
+        proxy_set_header Host PANEL_HOST;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}

@@ -7,6 +7,7 @@ dir=/srv/pterodactyl-home-server
 project=hs-pterodactyl
 panel=http://127.0.0.1:9080
 container=hs-pterodactyl-panel-1
+script_dir="$(cd "$(dirname "$0")" && pwd)"
 cd /
 case "${1:-}" in
   panel)
@@ -141,6 +142,35 @@ UNIT
     fi
     echo "Vanilla Minecraft now offers Java 25. Check the Wings log if installation still fails."
     ;;
+  console-funnel)
+    # Place the console behind the existing HTTPS Panel origin. Wings keeps its
+    # private address for server-side API calls and still validates console tokens.
+    dns=$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
+    [[ $dns =~ ^[a-zA-Z0-9.-]+\.ts\.net$ ]] || exit 1
+    wings_address="${2:?Pass the private Wings address shown in the Panel node settings}"
+    python3 -c 'import ipaddress,sys
+ip, port = sys.argv[1].split(":")
+assert ipaddress.IPv4Address(ip).is_private and ipaddress.IPv4Address(ip) in ipaddress.IPv4Network("172.16.0.0/12")
+assert port.isascii() and port.isdecimal() and 1 <= int(port) <= 65535
+' "$wings_address"
+    curl -fsS --max-time 5 "$panel/auth/login" >/dev/null
+    status=$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "http://$wings_address/api/system")
+    [[ $status == 401 || $status == 403 ]] || { echo "Expected an authenticated Wings endpoint, got HTTP $status" >&2; exit 1; }
+    command -v nginx >/dev/null || { echo "Install nginx before setting up the console proxy." >&2; exit 1; }
+    conf=/etc/nginx/conf.d/hs-pterodactyl-console.conf
+    backup=$(mktemp)
+    if [[ -f $conf ]]; then cp "$conf" "$backup"; fi
+    sed -e "s/PANEL_HOST/$dns:8443/g" -e "s/WINGS_ADDRESS/$wings_address/g" \
+      "$script_dir/pterodactyl/console.nginx" > "$conf"
+    if ! nginx -t || ! systemctl reload nginx; then
+      if [[ -s $backup ]]; then cp "$backup" "$conf"; else unlink "$conf"; fi
+      unlink "$backup"
+      exit 1
+    fi
+    unlink "$backup"
+    curl -fsS --max-time 5 http://127.0.0.1:9081/auth/login >/dev/null
+    tailscale funnel --bg --https=8443 http://127.0.0.1:9081
+    ;;
   serve)
     dns=$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
     [[ $dns =~ ^[a-zA-Z0-9.-]+\.ts\.net$ ]] || exit 1
@@ -152,5 +182,5 @@ UNIT
     systemd-run --on-active=3s /bin/systemctl restart home-server.service
     printf 'Private panel URL: https://%s:9080/\n' "$dns"
     ;;
-  *) echo "Usage: $0 {panel|admin|wings|minecraft-fix|serve}" >&2; exit 2 ;;
+  *) echo "Usage: $0 {panel|admin|wings|minecraft-fix|console-funnel|serve}" >&2; exit 2 ;;
 esac
