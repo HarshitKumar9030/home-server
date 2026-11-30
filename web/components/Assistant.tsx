@@ -2,11 +2,10 @@
 // The assistant: a streaming Gemini chat that acts on the server, plus a web search agent.
 // Hold send to think harder (Quick, Think, Think deeply map to Gemini thinking levels).
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Copy, Download, Globe, Image as ImageIcon, MessageSquarePlus, PanelLeft, Trash2, Workflow } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { Download, Globe, Image as ImageIcon, MessageSquarePlus, PanelLeft, Trash2, Workflow } from "lucide-react";
+import { Markdown } from "./Markdown";
 import { dialog, Tooltip } from "./ui/kit";
-import { api, copyText } from "./api";
+import { api } from "./api";
 import { ToolStep, type Step } from "./Steps";
 import { motion, AnimatePresence, ARRIVE } from "./motion";
 import { ChatIllo } from "./Illustrations";
@@ -65,41 +64,7 @@ function detailFor(step: Step) {
   return String(a.query ?? a.command ?? a.path ?? a.label ?? a.name ?? "").slice(0, 80) || undefined;
 }
 
-/** Markdown with GitHub flavour: tables, task lists, links, headings, and code blocks with a copy button. */
-function CodeBlock({ children, lang }: { children: string; lang?: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="md-codeblock">
-      <div className="md-codebar">
-        <span>{lang || "text"}</span>
-        <button type="button" onClick={async () => { if (await copyText(children)) { setCopied(true); setTimeout(() => setCopied(false), 1200); } else toast.error("Couldn’t copy code"); }}>
-          {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-      <pre className="md-pre"><code>{children}</code></pre>
-    </div>
-  );
-}
-function Markdown({ text }: { text: string }) {
-  return (
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      components={{
-        a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer noopener">{children}</a>,
-        pre: ({ children }) => <>{children}</>,
-        code: ({ className, children }) => {
-          const lang = /language-(\w+)/.exec(className ?? "")?.[1];
-          const raw = String(children ?? "");
-          if (lang || raw.includes("\n")) return <CodeBlock lang={lang}>{raw.replace(/\n$/, "")}</CodeBlock>;
-          return <code className="md-code">{children}</code>;
-        },
-        table: ({ children }) => <div className="md-table"><table>{children}</table></div>,
-      }}
-    >
-      {text}
-    </ReactMarkdown>
-  );
-}
+
 
 /** A grounded answer with [[1,2]] markers turned into citation chips. */
 function Answer({ text, sources }: { text: string; sources: WebSource[] }) {

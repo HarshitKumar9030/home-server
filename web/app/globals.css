@@ -820,3 +820,27 @@ html, body { overflow-x: clip; }
 .game-select { display: grid; gap: 6px; min-width: 0; }
 .game-select .select-trigger:disabled { opacity: .55; cursor: default; }
 .select-menu { max-height: 320px; overflow-y: auto; z-index: 60; }
+
+.agents-layout { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); align-items: start; gap: 16px; }
+.agent-field { display: block; color: var(--ss-text); }
+.agent-field .input { display: block; width: 100%; margin-top: 6px; }
+.agent-field textarea { resize: vertical; }
+.agent-run { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; text-align: left; border: 1px solid transparent; border-radius: var(--ss-radius-md); background: transparent; color: var(--ss-text-strong); padding: 8px 10px; cursor: pointer; }
+.agent-run:hover, .agent-run[aria-pressed="true"] { background: var(--ss-well); border-color: var(--ss-line); }
+.agent-run strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-run time { font-size: 12px; }
+.agent-detail { min-width: 0; overflow-wrap: anywhere; }
+.agent-detail-head { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 10px; }
+.agent-detail-head > div { flex: 1 1 180px; }
+.agent-detail-head h2 { margin: 0; font-size: 18px; color: var(--ss-text-strong); }
+.agent-detail-head p { margin: 6px 0 0; white-space: pre-wrap; }
+.agent-output, .agent-activity { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--ss-line); }
+.agent-copy { margin-left: auto; }
+.agent-activity > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--ss-text-strong); }
+.agent-activity[open] > summary { margin-bottom: 10px; }
+@media (max-width: 760px) { .agents-layout { grid-template-columns: minmax(0, 1fr); } }
+.agent-run-list { max-height: 320px; overflow-y: auto; }
+.agent-run-list:empty { display: none; }
+.agent-activity-chevron { margin-left: auto; }
+.agent-activity[open] .agent-activity-chevron { transform: rotate(90deg); }
+@media (max-width: 760px) { .agent-run-list { max-height: 180px; } }
