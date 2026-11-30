@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   IconArrowRight, IconBrandGithub, IconBrain, IconBrowser, IconCheck, IconCircleCheckFilled, IconCloud, IconCopy,
   IconCube, IconDeviceDesktop, IconGauge, IconHome, IconMovie, IconPalette, IconPhoto,
-  IconShieldLock, IconTerminal2, IconBattery3, IconListDetails, IconRefresh, IconCode, IconStarFilled,
+  IconShieldLock, IconTerminal2, IconMail, IconBattery3, IconListDetails, IconRefresh, IconCode, IconStarFilled,
 } from "@tabler/icons-react";
 import { HorizonGradient } from "@/components/rare/horizon-gradient/HorizonGradient";
 import { DiagonalBeams } from "@/components/rare/diagonal-beams/DiagonalBeams";
@@ -115,7 +115,8 @@ function Counter({ to, suffix = "", prefix = "" }: { to: number; suffix?: string
 
 const LINKS = [
   ["Assistant", "#assistant"],
-  ["Apps", "#apps"],
+  ["Storage", "#apps"],
+  ["Games", "#games"],
   ["Remote", "#remote"],
   ["Install", "#install"],
 ] as const;
@@ -208,7 +209,7 @@ function Hero() {
             />
           </motion.div>
           <motion.p className="lede" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: EASE, delay: 0.7 }}>
-            NAS, one-click apps and remote access, run by an AI assistant. No static IP, no port forwarding.
+            Turn a spare Ubuntu laptop into a NAS, game host and AI workspace. Use it on your home network or connect remotely with a tunnel.
           </motion.p>
           <motion.div className="cta" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: EASE, delay: 0.85 }}>
             <a className="btn btn-primary" href="#install">Install in one command <IconArrowRight size={16} /></a>
@@ -391,11 +392,14 @@ function Overnight() {
 }
 
 const TILES = [
-  { span: "span-2", icon: IconBrain, t: "Any AI model", p: "Gemini, Ollama, OpenAI, Grok." },
+  { span: "span-2", icon: IconBrain, t: "Bring your own models", p: "Connect Gemini, Ollama, OpenAI or Grok. Image generation uses a supported provider and your API key." },
+  { span: "span-2", icon: IconMail, t: "Gmail drafts", p: "With Gmail connected, the assistant or an agent can draft an email. Review it in the outbox and send it yourself." },
   { span: "span-2", icon: IconBrowser, t: "Persistent browser", p: "Tabs that keep running." },
   { span: "span-2", icon: IconDeviceDesktop, t: "Remote desktop", p: "XFCE over VNC and RDP." },
   { span: "span-2", icon: IconBattery3, t: "Laptop-aware", p: "Lid, battery and heat." },
-  { span: "span-2", icon: IconRefresh, t: "One-click updates", p: "Keeps all your data." },
+  { span: "span-2", icon: IconRefresh, t: "Updates with less downtime", p: "Dashboard changes publish without a restart. Core changes restart only Home Server." },
+  { span: "span-2", icon: IconBattery3, t: "Headless operation", p: "Home Server starts at boot without a desktop login. Managed Minecraft apps can save their worlds before shutdown." },
+  { span: "span-2", icon: IconHome, t: "Local network access", p: "Choose in System whether the dashboard listens on your LAN or only on the host." },
   { span: "span-2", icon: IconPalette, t: "Four themes", p: "Including hot pink." },
 ];
 
@@ -455,7 +459,7 @@ function Bento() {
 
 const SHOTS = [
   ["overview-dark.jpg", "Overview", "Live stats and history", 1440, 696],
-  ["assistant.jpg", "Assistant", "Saved chats with markdown", 1270, 760],
+  ["assistant.jpg", "Assistant", "Conversation history and formatted replies", 1270, 760],
   ["apps.jpg", "Apps", "One-click installs", 1440, 762],
   ["system.jpg", "System", "Updates, models and schedules", 1012, 524],
 ] as const;
@@ -567,20 +571,36 @@ export function Landing() {
           id="assistant"
           eyebrow="The assistant"
           title="Ask it. It does the work."
-          lede="It runs commands, installs apps and fixes problems on your server, showing every step."
-          ticks={["Background agents for long jobs", "Saved chats with markdown", "Bring any AI model"]}
+          lede="Ask about your server, follow the work, or hand a longer job to an agent. Return to a saved chat after closing the dashboard."
+          ticks={["Live tool activity and formatted agent reports", "Text replies continue when you close the page", "Generate and download images from your chats"]}
         >
-          <AppsDemo />
+          <figure className="shot" style={{ width: "100%" }}>
+            <div className="shot-img"><img src="/images/assistant.jpg" alt="Home Server assistant with saved chats and a formatted server report" width={1270} height={760} loading="lazy" /></div>
+          </figure>
         </Feature>
         <Feature
           id="apps"
           flip
           eyebrow="NAS"
           title="Your files, on every device."
-          lede="One shared folder over Samba, with a fast file browser built in."
-          ticks={["SMART drive health", "Undoable trash", "Upload from your phone"]}
+          lede="Browse your Samba share from the dashboard. Play video and audio or view photos and PDFs without downloading them first."
+          ticks={["In-browser media players and image viewer", "Resumable downloads for large files", "Drive health and recoverable trash"]}
         >
           <FilesDemo />
+        </Feature>
+        <Feature
+          id="games"
+          eyebrow="Apps and game servers"
+          title="One machine. More than one world."
+          lede="Install Docker apps from the catalog. Connect Pterodactyl Panel and Wings to manage multiple Minecraft instances and other games."
+          ticks={[
+            "Choose a game template and a free port for each instance",
+            "Set CPU, memory and disk limits per server",
+            "Check usage and control power with the Panel Client API configured",
+            <a key="setup" href={`${REPO}#pterodactyl-game-servers`} className="underline underline-offset-4">Read the Pterodactyl setup guide</a>,
+          ]}
+        >
+          <AppsDemo />
         </Feature>
         <RemoteBand />
         <Fixes />

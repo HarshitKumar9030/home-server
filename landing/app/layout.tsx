@@ -5,7 +5,7 @@ import "@/kit/stageshow.css";
 
 const title = "Home Server — Self-hosted NAS, apps and AI assistant for your old laptop";
 const description =
-  "A self-hosted dashboard with a Rust core: live stats, a NAS, one-click apps like Minecraft and Jellyfin, a browser terminal and desktop, and an AI assistant that runs your server. Works behind CGNAT.";
+  "Turn an Ubuntu laptop into a self-hosted NAS, app and game host. Manage multiple game servers with Pterodactyl, preview media, and run AI chats and agents from one dashboard.";
 
 const og = { url: "/og.png", width: 1200, height: 630, alt: "Home Server: your old laptop, now a home server" };
 
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   applicationName: "Home Server",
   keywords: [
     "home server", "self-hosted", "homelab", "old laptop server", "NAS", "Samba", "Docker apps",
-    "Minecraft server", "Jellyfin", "Immich", "Cloudflare Tunnel", "Tailscale", "CGNAT", "Rust", "AI assistant", "Ubuntu Server",
+    "Minecraft server", "Pterodactyl", "Jellyfin", "Immich", "Cloudflare Tunnel", "Tailscale", "CGNAT", "Rust", "AI assistant", "Ubuntu Server",
   ],
   authors: [{ name: "Harshit", url: "https://harshit.page" }],
   creator: "Harshit",
