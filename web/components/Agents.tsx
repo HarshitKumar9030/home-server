@@ -94,10 +94,11 @@ export default function Agents() {
   }
 
   return (
-    <div className="agents-layout">
-      <div className="stack">
-        <form className="card stack" onSubmit={spawn} aria-label="New agent">
-          <h2 className="card-title">New agent</h2>
+    <div className="card agents-layout">
+      <aside className="agents-rail">
+        <details className="agent-composer" open={!cur || undefined}>
+          <summary><Plus size={15} /> New agent <ChevronRight className="agent-activity-chevron" size={14} /></summary>
+          <form className="stack" onSubmit={spawn} aria-label="New agent">
           <label className="agent-field">Name <span className="faint">(optional)</span>
             <input className="input" value={name} onChange={(event) => setName(event.target.value)} />
           </label>
@@ -118,8 +119,9 @@ export default function Agents() {
             ))}
           </div>
           <button className="btn primary" type="submit" disabled={starting || !goal.trim()}><Plus size={14} /> {starting ? "Starting…" : "Start agent"}</button>
-        </form>
-        <section className="card stack" aria-label="Run history">
+          </form>
+        </details>
+        <section className="agent-history" aria-label="Run history">
           <div className="row-gap"><h2 className="card-title">Run history</h2>
             {running > 0 && <span className="badge" data-tone="accent">{running} running</span>}
           </div>
@@ -128,12 +130,15 @@ export default function Agents() {
           {list?.length === 0 && <p className="muted">New runs will appear here.</p>}
           <div className="agent-run-list">{list?.map((run) => <button type="button" className="agent-run" key={run.id} aria-pressed={cur?.id === run.id}
             onClick={() => setOpen(run.id)}>
-            <strong>{run.name}</strong><span className="badge" data-tone={tone(run.status)}>{labels[run.status] ?? run.status}</span>
-            <time className="faint" dateTime={run.started}>{startedAt.format(new Date(run.started))}</time>
+            <strong>{run.name}</strong>
+            <span className="agent-run-meta">
+              <span className="badge" data-tone={tone(run.status)}>{labels[run.status] ?? run.status}</span>
+              <time className="faint" dateTime={run.started}>{startedAt.format(new Date(run.started))}</time>
+            </span>
           </button>)}</div>
         </section>
-      </div>
-      {cur ? <article className="card agent-detail" key={cur.id}>
+      </aside>
+      {cur ? <article className="agent-detail" key={cur.id}>
         <header className="agent-detail-head">
           <div><h2>{cur.name}</h2><p className="muted">{cur.goal}</p></div>
           <span className="badge" data-tone={tone(cur.status)}>{labels[cur.status] ?? cur.status}</span>
@@ -141,7 +146,7 @@ export default function Agents() {
         </header>
         <section className="agent-output" aria-label="Agent output">
           <div className="row-gap">
-            <h3 className="card-title">Output</h3>
+            <h3 className="card-title">{cur.status === "done" ? "Report" : "Output"}</h3>
             {output && <button className="btn ghost agent-copy" onClick={async () => {
               if (await copyText(output)) toast.success("Output copied");
               else toast.error("Couldn’t copy output");
@@ -155,7 +160,7 @@ export default function Agents() {
           <summary><Activity size={15} /> Activity <span className="badge">{tools.length}</span><ChevronRight className="agent-activity-chevron" size={14} /></summary>
           {tools.length ? tools.map((step, index) => <ToolStep key={index} s={step} />) : <p className="muted">No tool activity yet.</p>}
         </details>
-      </article> : <div className="card">
+      </article> : <div className="agent-detail">
         {list ? <Empty illo={<AgentsIllo />} title="No agent runs yet">Describe a job to start an agent. Its report and activity will appear here.</Empty> : <Bone w="45%" />}
       </div>}
     </div>
