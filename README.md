@@ -169,3 +169,13 @@ Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING
 [MIT](LICENSE) © [Harshit](https://harshit.page). Powered by [Folioo](https://folioo.tech).
 
 The dashboard’s audio preview uses [Rare UI Voice Note](https://www.rareui.com/components/voicenote).
+
+On the Ubuntu host, `sudo deploy/pterodactyl.sh panel` installs the loopback-only
+Panel, `sudo deploy/pterodactyl.sh admin` creates the first admin interactively,
+and `sudo deploy/pterodactyl.sh wings` installs the Wings system service.
+Register the node, install its configuration, and configure the API keys as
+described above. On a host already connected to Tailscale,
+`sudo deploy/pterodactyl.sh serve` adds private HTTPS on port 9080 and updates
+the dashboard's Panel link. Connect your browser device to the same tailnet.
+The Panel link covers the Panel web app. Browser console and file transfers also
+need client access to the Wings endpoint.

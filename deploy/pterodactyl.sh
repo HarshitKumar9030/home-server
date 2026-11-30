@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# Run as root on the Ubuntu Home Server host.
+set -euo pipefail
+umask 077
+[[ $EUID == 0 ]] || { echo "Run with sudo." >&2; exit 1; }
+dir=/srv/pterodactyl-home-server
+project=hs-pterodactyl
+panel=http://127.0.0.1:9080
+container=hs-pterodactyl-panel-1
+cd /
+case "${1:-}" in
+  panel)
+    install -d -m 700 "$dir"
+    cd "$dir"
+    if [[ ! -e compose.yaml ]]; then
+      [[ ! -e .env && ! -e panel-var ]] || { echo "Existing setup files require review." >&2; exit 1; }
+      install -d -m 700 -o 100 -g 101 panel-var
+      printf 'DB_PASSWORD=%s\nDB_ROOT_PASSWORD=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
+      printf 'APP_KEY=base64:%s\nHASHIDS_SALT=%s\n' "$(openssl rand -base64 32)" "$(openssl rand -hex 16)" > panel-var/.env
+      chown 100:101 panel-var/.env
+      printf '[client]\nssl=0\n' > mariadb-client.cnf
+      chmod 644 mariadb-client.cnf
+      cat > compose.yaml <<'YAML'
+services:
+  database:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: panel
+      MARIADB_USER: pterodactyl
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - database:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+  cache:
+    image: redis:7-alpine
+    restart: unless-stopped
+  panel:
+    image: ghcr.io/pterodactyl/panel:v1.15.2
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+      cache:
+        condition: service_started
+    ports:
+      - "127.0.0.1:9080:80"
+    environment:
+      APP_URL: http://127.0.0.1:9080
+      APP_ENV: production
+      APP_DEBUG: "false"
+      DB_HOST: database
+      DB_PORT: "3306"
+      DB_DATABASE: panel
+      DB_USERNAME: pterodactyl
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: cache
+      CACHE_DRIVER: redis
+      SESSION_DRIVER: redis
+      QUEUE_DRIVER: redis
+      MAIL_MAILER: log
+    volumes:
+      - ./panel-var:/app/var
+      - ./mariadb-client.cnf:/etc/my.cnf.d/panel-local.cnf:ro
+      - panel-logs:/app/storage/logs
+volumes:
+  database:
+  panel-logs:
+YAML
+    fi
+    docker compose -p "$project" up -d
+    curl --fail --silent --show-error --retry 15 --retry-all-errors --retry-delay 2 "$panel/auth/login" >/dev/null
+    echo "Panel is ready. Run $0 admin to create the first administrator."
+    ;;
+  admin)
+    docker exec -it "$container" php artisan p:user:make
+    ;;
+  wings)
+    [[ $(uname -m) == x86_64 ]] || { echo "This Wings installer supports x86_64." >&2; exit 1; }
+    temp=$(mktemp)
+    trap 'rm -f "$temp"' EXIT
+    curl -fsSL --retry 2 -o "$temp" https://github.com/pterodactyl/wings/releases/download/v1.13.5/wings_linux_amd64
+    printf '%s  %s\n' 231134aa6d5aa02aac4f6384b50c76860637858cbc056268b9f96ac42f7f5393 "$temp" | sha256sum -c -
+    install -m 755 "$temp" /usr/local/bin/wings
+    install -d -m 700 /etc/pterodactyl
+    if [[ ! -e /etc/systemd/system/wings.service ]]; then
+      cat > /etc/systemd/system/wings.service <<'UNIT'
+[Unit]
+Description=Pterodactyl Wings Daemon
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+ConditionPathExists=/etc/pterodactyl/config.yml
+
+[Service]
+WorkingDirectory=/etc/pterodactyl
+ExecStart=/usr/local/bin/wings
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+      chmod 644 /etc/systemd/system/wings.service
+    fi
+    systemctl daemon-reload
+    systemctl enable wings
+    echo "Register a node in the Panel and install its configuration before starting Wings."
+    ;;
+  serve)
+    dns=$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
+    [[ $dns =~ ^[a-zA-Z0-9.-]+\.ts\.net$ ]] || exit 1
+    curl -fsS "$panel/auth/login" >/dev/null
+    tailscale serve --bg --https=9080 "$panel"
+    install -d -m 755 /etc/systemd/system/home-server.service.d
+    printf '[Service]\nEnvironment=HS_PTERODACTYL_BROWSER_URL=https://%s:9080/\n' "$dns" > /etc/systemd/system/home-server.service.d/pterodactyl-browser.conf
+    systemctl daemon-reload
+    systemd-run --on-active=3s /bin/systemctl restart home-server.service
+    printf 'Private panel URL: https://%s:9080/\n' "$dns"
+    ;;
+  *) echo "Usage: $0 {panel|admin|wings|serve}" >&2; exit 2 ;;
+esac

@@ -816,3 +816,7 @@ html, body { overflow-x: clip; }
 .game-live p { margin: 0; }
 .game-command { display: grid; gap: 6px; }
 .game-command .input { width: auto; min-width: 0; flex: 1 1 150px; }
+
+.game-select { display: grid; gap: 6px; min-width: 0; }
+.game-select .select-trigger:disabled { opacity: .55; cursor: default; }
+.select-menu { max-height: 320px; overflow-y: auto; z-index: 60; }

@@ -194,8 +194,19 @@ pub async fn list() -> Result<Json<Value>, ApiError> {
     let servers = panel
         .items(&format!("{APP}servers?include=allocations"))
         .await?;
+    let link = std::env::var("HS_PTERODACTYL_BROWSER_URL").ok()
+        .and_then(|value| Url::parse(&value).ok())
+        .filter(|url| url.scheme() == "https" && url.host().is_some()
+            && url.username().is_empty() && url.password().is_none()
+            && url.query().is_none() && url.fragment().is_none())
+        .map(|mut url| {
+            if !url.path().ends_with('/') {
+                url.set_path(&format!("{}/", url.path()));
+            }
+            url
+        });
     Ok(Json(
-        json!({"configured":true,"panel":panel.base.as_str(),"create_enabled":panel.owner.is_some(),
+        json!({"configured":true,"panel":link.as_ref().unwrap_or(&panel.base).as_str(),"create_enabled":panel.owner.is_some(),
         "client_enabled":panel.client.is_some(),"servers":servers.iter().map(server_summary).collect::<Vec<_>>()}),
     ))
 }

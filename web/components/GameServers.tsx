@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { ExternalLink, Gamepad2, Play, Plus, RefreshCw, RotateCcw, Server, Square } from "lucide-react";
 import { api, fmtBytes } from "./api";
 import { Modal } from "./motion";
-import { Bone, Chip, CopyChip, dialog } from "./ui/kit";
+import { Bone, Chip, CopyChip, Select, dialog } from "./ui/kit";
 import { toast } from "./ui/toast";
 
 type Limits = { cpu: number; memory: number; disk: number };
@@ -79,25 +79,34 @@ function CreateGame({ close, saved, busy, setBusy }: { close: () => void; saved:
     {catalog.value && <>
       <label>Server name<input autoFocus className="input" value={name} required maxLength={64} onChange={(e) => setName(e.target.value)} /></label>
       <div className="game-fields">
-        <label>Node<select className="input" required value={node} onChange={(e) => { setNode(e.target.value); setAllocation(""); }}>
-          <option value="">Choose a node</option>{catalog.value.nodes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select></label>
-        <label>Game group<select className="input" required value={nest} onChange={(e) => { setNest(e.target.value); setEgg(""); setImage(""); setEnvironment({}); }}>
-          <option value="">Choose a group</option>{catalog.value.nests.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select></label>
-        <label>Game template<select className="input" required disabled={!eggs.value} value={egg} onChange={(e) => { setEgg(e.target.value); setImage(""); setEnvironment({}); }}>
-          <option value="">Choose a template</option>{eggs.value?.eggs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select></label>
+        <div className="game-select"><label htmlFor="game-node">Node</label>
+          <Select id="game-node" value={node} placeholder={"Choose a node"}
+            options={(catalog.value.nodes).map((item) => ({ value: String(item.id), label: item.name }))}
+            onChange={(value) => { setNode(value); setAllocation(""); }} />
+        </div>
+        <div className="game-select"><label htmlFor="game-nest">Game group</label>
+          <Select id="game-nest" value={nest} placeholder={"Choose a group"}
+            options={(catalog.value.nests).map((item) => ({ value: String(item.id), label: item.name }))}
+            onChange={(value) => { setNest(value); setEgg(""); setImage(""); setEnvironment({}); }} />
+        </div>
+        <div className="game-select"><label htmlFor="game-egg">Game template</label>
+          <Select id="game-egg" value={egg} placeholder={"Choose a template"}
+            options={(eggs.value?.eggs ?? []).map((item) => ({ value: String(item.id), label: item.name }))}
+            onChange={(value) => { setEgg(value); setImage(""); setEnvironment({}); }} />
+        </div>
       </div>
-      <label>Join address<select className="input" value={allocation} required disabled={!allocations.value?.allocations.length} onChange={(e) => setAllocation(e.target.value)}>
-        <option value="">{allocations.value?.allocations.length === 0 ? "No free allocations on this node" : "Choose an IP and port"}</option>
-        {allocations.value?.allocations.map((item) => <option key={item.id} value={item.id}>{item.ip}:{item.port}</option>)}
-      </select></label>
+      <div className="game-select"><label htmlFor="game-allocation">Join address</label>
+          <Select id="game-allocation" value={allocation} placeholder={allocations.value?.allocations.length === 0 ? "No free allocations on this node" : "Choose an IP and port"}
+            options={(allocations.value?.allocations ?? []).map((item) => ({ value: String(item.id), label: `${item.ip}:${item.port}` }))}
+            onChange={(value) => { setAllocation(value); }} />
+        </div>
       <LimitsFields limits={limits} change={setLimits} />
       {spec.value && <>
-        <label>Container image<select className="input" required value={imageChoice} onChange={(e) => setImage(e.target.value)}>
-          {spec.value.images.map((item) => <option key={item} value={item}>{item}</option>)}
-        </select></label>
+        <div className="game-select"><label htmlFor="game-imageChoice">Container image</label>
+          <Select id="game-imageChoice" value={imageChoice} placeholder={"Choose an image"}
+            options={spec.value.images.map((item) => ({ value: item, label: item }))}
+            onChange={(value) => { setImage(value); }} />
+        </div>
         {!!spec.value.variables.length && <details className="game-options"><summary>Game settings</summary>
           <div className="game-fields">{spec.value.variables.map((variable) => (
             <label key={variable.key} title={variable.description}>{variable.name}

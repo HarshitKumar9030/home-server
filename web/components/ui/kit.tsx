@@ -174,8 +174,8 @@ export function Tabs<T extends string>({ items, value, onChange, className, size
 
 export type Option<T extends string> = { value: T; label: string; hint?: string; icon?: ReactNode };
 
-export function Select<T extends string>({ options, value, onChange, placeholder = "Select", className, width }: {
-  options: Option<T>[]; value: T; onChange: (v: T) => void; placeholder?: string; className?: string; width?: number;
+export function Select<T extends string>({ options, value, onChange, placeholder = "Select", className, width, id }: {
+  options: Option<T>[]; value: T; onChange: (v: T) => void; placeholder?: string; className?: string; width?: number; id?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -212,12 +212,12 @@ export function Select<T extends string>({ options, value, onChange, placeholder
     if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => (a + 1) % options.length); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => (a - 1 + options.length) % options.length); }
     else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onChange(options[active].value); setOpen(false); }
-    else if (e.key === "Escape") { e.preventDefault(); setOpen(false); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); }
   };
 
   return (
     <div ref={root} className={cn("select", className)} style={{ width }}>
-      <button type="button" className="select-trigger" aria-haspopup="listbox" aria-expanded={open} data-open={open || undefined} onClick={() => setOpen((o) => !o)} onKeyDown={key}>
+      <button id={id} type="button" disabled={!options.length} className="select-trigger" aria-haspopup="listbox" aria-expanded={open} data-open={open || undefined} onClick={() => setOpen((o) => !o)} onKeyDown={key}>
         {cur?.icon && <span className="select-icon">{cur.icon}</span>}
         <span className="select-value">{cur?.label ?? placeholder}</span>
         <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ type: "spring", duration: 0.35, bounce: 0 }} className="select-chev"><ChevronDown size={14} /></motion.span>
