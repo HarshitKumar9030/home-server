@@ -22,9 +22,10 @@ function CodeBlock({ children, lang }: { children: string; lang?: string }) {
     </div>
   );
 }
-export function Markdown({ text }: { text: string }) {
+export function Markdown({ text, hideImages = false }: { text: string; hideImages?: boolean }) {
   return (
     <ReactMarkdown
+      disallowedElements={hideImages ? ["img"] : undefined}
       remarkPlugins={[remarkGfm]}
       components={{
         a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer noopener">{children}</a>,

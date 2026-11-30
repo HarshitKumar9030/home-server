@@ -869,3 +869,11 @@ html, body { overflow-x: clip; }
   .agents-rail { border-inline-end: 0; border-bottom: 1px solid var(--ss-line); }
   .agent-run-list { max-height: 144px; }
 }
+.notif-body { margin-top: 4px; font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.notif-body.md { color: var(--ss-text); }
+.notif-body.md :is(h1, h2, h3, h4, h5, h6) { margin: 8px 0 4px; font-size: 12.5px; font-weight: 650; color: var(--ss-text-strong); }
+.notif-body.md :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
+.notif-body.md :is(p, ul, ol):not(:last-child) { margin-bottom: 6px; }
+.notif-body.md :is(ul, ol) { padding-inline-start: 17px; }
+.notif-body .md-code { font-size: inherit; }
+.notif-body .md-table :is(th, td) { padding: 5px 8px; }

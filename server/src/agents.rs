@@ -33,6 +33,14 @@ personal Ubuntu home server. Complete the goal end to end with the tools, verify
 step. Never delete user data, open public ports or change passwords unless the goal says \
 so explicitly. Finish with a short report of what you did and anything left for the user.";
 
+fn notification_report(report: &str) -> String {
+    if report.len() <= 4096 {
+        report.to_owned()
+    } else {
+        "Open [Agents](#agents) to read the full report.".into()
+    }
+}
+
 pub async fn start(state: AppState, name: String, goal: String) -> Uuid {
     let id = Uuid::new_v4();
     let reg = state.agents.clone();
@@ -68,7 +76,7 @@ pub async fn start(state: AppState, name: String, goal: String) -> Uuid {
         let mut note = None;
         if let Some(a) = guard.get_mut(&id) {
             match out {
-                Ok(r) => { a.status = "done".into(); note = Some(("success", format!("Agent finished: {}", a.name), r.chars().take(160).collect::<String>())); a.result = Some(r); }
+                Ok(r) => { a.status = "done".into(); note = Some(("success", format!("Agent finished: {}", a.name), notification_report(&r))); a.result = Some(r); }
                 Err(e) => { a.status = "failed".into(); note = Some(("error", format!("Agent failed: {}", a.name), e.to_string())); a.result = Some(e.to_string()); }
             }
         }

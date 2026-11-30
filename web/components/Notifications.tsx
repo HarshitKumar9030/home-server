@@ -3,6 +3,7 @@
 // and the popover keeps the history (agents, apps, disk, heat, failed services).
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { Markdown } from "./Markdown";
 import { api } from "./api";
 import { NotificationBell } from "./ui/notification-bell";
 import { toast } from "./ui/toast";
@@ -16,6 +17,8 @@ const ago = (t: number) => {
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   return new Date(t).toLocaleDateString([], { month: "short", day: "numeric" });
 };
+const isAgentReport = (note: Note) => note.kind === "success" && note.title.startsWith("Agent finished: ");
+
 const TONE: Record<Note["kind"], string> = { success: "var(--ss-success)", error: "var(--ss-danger)", warning: "var(--ss-warning)", info: "var(--ss-accent)" };
 
 export default function Notifications({ size = 34 }: { size?: number }) {
@@ -30,7 +33,7 @@ export default function Notifications({ size = 34 }: { size?: number }) {
     const top = r.items[0]?.id ?? 0;
     // toast only what arrived since the page loaded
     if (seen.current !== null) r.items.filter((n) => n.id > seen.current! && !n.read).reverse()
-      .forEach((n) => toast[n.kind](n.title, { description: n.body || undefined }));
+      .forEach((n) => toast[n.kind](n.title, { description: isAgentReport(n) ? undefined : n.body || undefined }));
     seen.current = Math.max(seen.current ?? 0, top);
   }).catch(() => {});
 
@@ -54,7 +57,7 @@ export default function Notifications({ size = 34 }: { size?: number }) {
       <NotificationBell count={unread} size={size} color="red" onClick={toggle} aria-expanded={open} />
       <AnimatePresence>
         {open && (
-          <motion.div className="notif-pop" initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+          <motion.div className="notif-pop" role="region" aria-label="Notifications" initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.99 }} transition={{ type: "spring", duration: 0.35, bounce: 0.12 }}>
             <div className="notif-head">
               <span className="strong">Notifications</span>
@@ -71,7 +74,9 @@ export default function Notifications({ size = 34 }: { size?: number }) {
                         <span className="strong" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{n.title}</span>
                         <span className="faint" style={{ marginLeft: "auto", fontSize: 11.5, flex: "none" }}>{ago(n.t)}</span>
                       </div>
-                      {n.body && <div className="muted" style={{ fontSize: 12.5, marginTop: 2, lineHeight: 1.45 }}>{n.body}</div>}
+                      {n.body && (isAgentReport(n)
+                        ? <div className="md notif-body"><Markdown text={n.body} hideImages /></div>
+                        : <div className="muted notif-body">{n.body}</div>)}
                     </div>
                   </motion.div>
                 ))}
