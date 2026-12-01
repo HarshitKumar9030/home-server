@@ -1,4 +1,4 @@
-package dev.homeserver.mobile
+package com.folioo.homeserver
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

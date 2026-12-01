@@ -14,3 +14,8 @@ The native client shows live system metrics, browses shared folders, lists Docke
 apps, and sends power controls to Pterodactyl servers with a Client API key
 configured on the Home Server host. Use the web dashboard for game provisioning,
 file uploads and downloads, the AI assistant, and terminal access.
+
+Signed APKs are available in the repository's GitHub Releases. The release
+package is `com.folioo.homeserver`, which installs separately from the original
+`dev.homeserver.mobile` debug build. Retain the private release signing key to
+sign future APKs that update this package in place.

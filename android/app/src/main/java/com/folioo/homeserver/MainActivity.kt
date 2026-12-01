@@ -1,4 +1,4 @@
-package dev.homeserver.mobile
+package com.folioo.homeserver
 
 import android.content.Context
 import android.os.Bundle
@@ -7,6 +7,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,15 +44,17 @@ class MainActivity : ComponentActivity() {
         val preferences = getSharedPreferences("connection", Context.MODE_PRIVATE)
         setContent {
             val colors = if (isSystemInDarkTheme()) darkColorScheme(
-                primary = Color(0xffa9c7ff), onPrimary = Color(0xff102e57),
-                background = Color(0xff101012), surface = Color(0xff19191c),
-                surfaceVariant = Color(0xff242427), onSurface = Color(0xffececee),
-                onSurfaceVariant = Color(0xffaaaab2), outlineVariant = Color(0xff353539),
+                primary = Color(0xfff58fb5), onPrimary = Color(0xff381326),
+                primaryContainer = Color(0xff3d2230), onPrimaryContainer = Color(0xffffd2e2),
+                background = Color(0xff161013), surface = Color(0xff211a1e),
+                surfaceVariant = Color(0xff2a2126), onSurface = Color(0xfff3ebe6),
+                onSurfaceVariant = Color(0xffb3a6aa), outlineVariant = Color(0xff3a3035),
             ) else lightColorScheme(
-                primary = Color(0xff2768c7), background = Color(0xfff6f5f4),
-                surface = Color.White, surfaceVariant = Color(0xffefeeec),
-                onSurface = Color(0xff1f1f21), onSurfaceVariant = Color(0xff606067),
-                outlineVariant = Color(0xffdedbd8),
+                primary = Color(0xffb8325f), onPrimary = Color.White,
+                primaryContainer = Color(0xfffbe3ec), onPrimaryContainer = Color(0xff8c2048),
+                background = Color(0xfff7f3ee), surface = Color(0xfffffdfa),
+                surfaceVariant = Color(0xffefe8de), onSurface = Color(0xff2a1f24),
+                onSurfaceVariant = Color(0xff6d6164), outlineVariant = Color(0xffe7dfd8),
             )
             MaterialTheme(colorScheme = colors, shapes = Shapes(
                 small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(12.dp),
@@ -104,8 +109,12 @@ private fun HomeServer(saved: String, save: (String) -> Unit) {
     ) {
         item {
             Column(Modifier.widthIn(max = 440.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                Spacer(Modifier.height(32.dp))
-                Image(painterResource(R.drawable.server), null, Modifier.size(48.dp))
+                Spacer(Modifier.height(24.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Image(painterResource(R.drawable.server), null, Modifier.size(36.dp))
+                    Text("Home Server", fontWeight = FontWeight.SemiBold)
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(if (api == null) "Connect to Home Server" else "Sign in", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                     Secondary(api?.address ?: "Enter the address you use to open your dashboard.")
@@ -204,7 +213,7 @@ private fun Dashboard(api: ServerApi, onExpired: () -> Unit, onSignOut: () -> Un
             }
         },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(18.dp),
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -242,16 +251,24 @@ private fun Dashboard(api: ServerApi, onExpired: () -> Unit, onSignOut: () -> Un
                         Panel {
                             Text(data.optString("hostname", "Home Server"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                             Secondary(data.optString("os"))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Canvas(Modifier.size(7.dp)) { drawCircle(Color(0xff3f9f6e)) }
+                                Text("Online", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                     }
                     item {
                         val cpu = data.optDouble("cpu_usage", 0.0)
-                        Metric("CPU load", String.format(Locale.getDefault(), "%.0f%%", cpu), (cpu / 100).toFloat(), data.optString("cpu_brand"))
-                    }
-                    item {
                         val used = data.optLong("mem_used")
                         val total = data.optLong("mem_total")
-                        Metric("Memory", size(used), fraction(used, total), "of ${size(total)}")
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.weight(1f)) {
+                                Metric("CPU load", String.format(Locale.getDefault(), "%.0f%%", cpu), (cpu / 100).toFloat(), "Processor")
+                            }
+                            Box(Modifier.weight(1f)) {
+                                Metric("Memory", size(used), fraction(used, total), "of ${size(total)}")
+                            }
+                        }
                     }
                     items(data.optJSONArray("disks").objects()) { disk ->
                         val total = disk.optLong("total")
@@ -370,8 +387,12 @@ private fun Panel(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun Metric(label: String, value: String, progress: Float, detail: String) = Panel {
     Secondary(label)
-    Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-    LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+    Text(value, style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = (-0.65).sp), fontWeight = FontWeight.SemiBold)
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val fill = MaterialTheme.colorScheme.primary
+    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(5.dp).clip(RoundedCornerShape(8.dp)).background(track)) {
+        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(fill))
+    }
     if (detail.isNotBlank()) Secondary(detail)
 }
 

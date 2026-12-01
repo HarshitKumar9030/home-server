@@ -3,14 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
 }
 android {
-    namespace = "dev.homeserver.mobile"
+    namespace = "com.folioo.homeserver"
     compileSdk = 37
     defaultConfig {
-        applicationId = "dev.homeserver.mobile"
+        applicationId = "com.folioo.homeserver"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
     buildFeatures { compose = true }
 }
