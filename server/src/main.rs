@@ -182,6 +182,7 @@ async fn main() -> anyhow::Result<ExitCode> {
 
     let app = Router::new()
         .route("/api/login", post(auth::login))
+        .route("/api/password/reset", post(extra::reset_password))
         .route("/api/logout", post(auth::logout))
         .route("/api/health", get(|| async { "ok" }))
         .merge(protected)

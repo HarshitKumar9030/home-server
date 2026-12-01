@@ -166,14 +166,85 @@ pub async fn change_password(axum::extract::State(s): axum::extract::State<crate
     if !crate::auth::constant_eq(p.current.as_bytes(), current.as_bytes()) {
         return Err((StatusCode::UNPROCESSABLE_ENTITY, "Current password is incorrect.".into()));
     }
-    if p.new.chars().count() < 10 || p.new.len() > 1024 || p.new.chars().any(char::is_control) {
+    save_dashboard_password(&mut current, p.new).await
+}
+
+#[derive(Deserialize)]
+pub struct PwReset { vnc: String, new: String }
+
+static RESET_ATTEMPT: tokio::sync::Mutex<Option<std::time::Instant>> = tokio::sync::Mutex::const_new(None);
+
+pub async fn reset_password(
+    axum::extract::State(s): axum::extract::State<crate::AppState>,
+    axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>,
+    headers: axum::http::HeaderMap,
+    Json(p): Json<PwReset>,
+) -> Result<&'static str, ApiErr> {
+    let host = headers.get("host").and_then(|value| value.to_str().ok()).unwrap_or("");
+    if !crate::local_access::direct_lan(peer, host, s.config.bind)
+        || headers.keys().any(|name| name.as_str() == "forwarded" || name.as_str().starts_with("x-forwarded-"))
+    {
+        return Err((StatusCode::FORBIDDEN, "Connect directly to your server’s LAN address to reset the password.".into()));
+    }
+    let mut attempt = RESET_ATTEMPT.lock().await;
+    if attempt.is_some_and(|last| last.elapsed() < std::time::Duration::from_secs(5)) {
+        return Err((StatusCode::TOO_MANY_REQUESTS, "Wait five seconds before trying again.".into()));
+    }
+    *attempt = Some(std::time::Instant::now());
+    validate_dashboard_password(&p.new)?;
+    if !verify_vnc_password(&p.vnc).await {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "VNC verification failed. Check the desktop control password.".into()));
+    }
+    save_dashboard_password(&mut *s.password.write().await, p.new).await
+}
+
+async fn verify_vnc_password(password: &str) -> bool {
+    use std::process::Stdio;
+    use tokio::io::AsyncWriteExt;
+
+    if password.len() < 6 || password.len() > 1024 || password.chars().any(char::is_control) {
+        return false;
+    }
+    let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else { return false };
+    let modern = std::env::var_os("XDG_CONFIG_HOME").map(std::path::PathBuf::from)
+        .unwrap_or_else(|| home.join(".config")).join("tigervnc/passwd");
+    let stored = match tokio::fs::read(modern).await {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let Ok(bytes) = tokio::fs::read(home.join(".vnc/passwd")).await else { return false };
+            bytes
+        }
+        Err(_) => return false,
+    };
+    if !matches!(stored.len(), 8 | 16) { return false; }
+    let Ok(mut child) = tokio::process::Command::new("/usr/bin/vncpasswd")
+        .arg("-f").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
+        .kill_on_drop(true).spawn() else { return false };
+    let mut input = child.stdin.take().expect("piped stdin");
+    let result = tokio::time::timeout(std::time::Duration::from_secs(2), async move {
+        input.write_all(password.as_bytes()).await?;
+        input.write_all(b"\n").await?;
+        drop(input);
+        child.wait_with_output().await
+    }).await;
+    matches!(result, Ok(Ok(output)) if output.status.success() &&
+        crate::auth::constant_eq(&output.stdout, &stored[..8]))
+}
+
+fn validate_dashboard_password(password: &str) -> Result<(), ApiErr> {
+    if password.chars().count() < 10 || password.len() > 1024 || password.chars().any(char::is_control) {
         return Err((StatusCode::BAD_REQUEST, "Use at least 10 characters and no control characters.".into()));
     }
-    crate::write_state(&crate::data_dir().join("dashboard-password"), p.new.as_bytes()).await
+    Ok(())
+}
+
+async fn save_dashboard_password(current: &mut String, new: String) -> Result<&'static str, ApiErr> {
+    validate_dashboard_password(&new)?;
+    crate::write_state(&crate::data_dir().join("dashboard-password"), new.as_bytes()).await
         .map_err(|error| {
             tracing::error!(%error, "could not save dashboard password");
             (StatusCode::INTERNAL_SERVER_ERROR, "Could not save the new password.".into())
         })?;
-    *current = p.new;
+    *current = new;
     Ok("ok")
 }
