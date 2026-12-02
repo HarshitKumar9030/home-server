@@ -23,6 +23,7 @@ mod stats;
 mod terminal;
 mod tools;
 mod vnc;
+mod speaker;
 
 use axum::{
     middleware,
@@ -40,6 +41,7 @@ pub struct AppState {
     pub history: history::Shared,
     pub notes: notify::Shared,
     pub password: Arc<tokio::sync::RwLock<String>>,
+    pub(crate) speaker: speaker::Speaker,
     pub restart: Option<tokio::sync::watch::Sender<bool>>,
 }
 
@@ -100,11 +102,14 @@ async fn main() -> anyhow::Result<ExitCode> {
         history: Default::default(),
         notes: notify::load(),
         password: Arc::new(tokio::sync::RwLock::new(config.password.clone())),
+        speaker: speaker::Speaker::load().await?,
         restart: supervised.then_some(restart),
     };
     notify::spawn_watch(state.clone());
     history::spawn(state.clone());
     browsers::spawn_keeper(state.clone());
+    let speaker = state.speaker.clone();
+    let speaker_task = tokio::spawn(speaker.clone().run(state.clone()));
 
     let protected = Router::new()
         .route("/api/stats", get(stats::stats))
@@ -156,6 +161,8 @@ async fn main() -> anyhow::Result<ExitCode> {
         .route("/api/ai/providers/:id", axum::routing::delete(providers::remove))
         .route("/api/schedules", get(schedules::list))
         .route("/api/schedules/:id", axum::routing::delete(schedules::delete))
+        .route("/api/ai/speaker", get(speaker::status).put(speaker::configure))
+        .route("/api/ai/speaker/test", post(speaker::test_output))
         .route("/api/ai/voice", get(gemini::voice_status).post(gemini::voice))
         .route("/api/ai/stream", post(gemini::stream))
         .route("/api/ai/models", get(gemini::models))
@@ -193,6 +200,7 @@ async fn main() -> anyhow::Result<ExitCode> {
 
     tracing::info!(address = %listener.local_addr()?, "Home Server listening");
     let (stopping, mut signal) = tokio::sync::oneshot::channel();
+    let speaker_shutdown = speaker.clone();
     let server = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(async move {
             let restart = tokio::select! {
@@ -200,6 +208,7 @@ async fn main() -> anyhow::Result<ExitCode> {
                 _ = shutdown_signal() => false,
                 requested = restart_requested.wait_for(|pending| *pending), if supervised => requested.is_ok(),
             };
+            speaker_shutdown.shutdown();
             let _ = stopping.send(restart);
         });
     let server_future = std::future::IntoFuture::into_future(server);
@@ -223,6 +232,8 @@ async fn main() -> anyhow::Result<ExitCode> {
             signal.try_recv().unwrap_or(false)
         }
     };
+    speaker.shutdown();
+    let _ = tokio::time::timeout(Duration::from_secs(4), speaker_task).await;
     // Earlier installations restart on any failure. Updated units classify this
     // exit as successful and still restart explicitly.
     Ok(if restart { ExitCode::from(75) } else { ExitCode::SUCCESS })

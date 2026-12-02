@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { AudioLines, Check, Globe, Mic, Server, Square, Volume2 } from "lucide-react";
 import { api } from "./api";
 import { Chip } from "./ui/kit";
+import ServerSpeaker from "./ServerSpeaker";
 import { Markdown } from "./Markdown";
 import { afterHello, openVoiceDevice, voiceCapabilities, type VoiceEvent } from "./voice-device";
 
@@ -266,6 +267,7 @@ export default function Voice() {
           <Globe size={17} /><div><strong>Available tools</strong><p>Live server health and Google Search</p></div>
         </div>
       </section>
+      <ServerSpeaker />
       {transcript && <section className="card voice-answer" aria-labelledby="voice-answer">
         <h2 id="voice-answer">Latest reply</h2>
         <p className="muted">{transcript}</p>

@@ -34,6 +34,25 @@ may use an online speech recognition service. The Android app uses on-device
 recognition and speech playback when the necessary English speech packs are
 installed. Listening is available while the Voice screen is in the foreground.
 
+### Use a speaker connected to Ubuntu
+
+After updating Home Server, run `./deploy/speaker.sh` once as the Home Server
+user on Ubuntu. It installs Vosk for local speech recognition and eSpeak NG
+for local playback. Open **Voice → Server speaker**, choose the microphone
+and speaker, test playback, and start listening. The setting survives restarts
+and works with the dashboard closed. Audio before “Hello” is processed in
+memory on Ubuntu. Gemini receives the transcribed request and recent replies.
+
+The server user needs a working PipeWire-Pulse or PulseAudio session. If the
+laptop is headless, run `./deploy/speaker.sh --headless` to configure PipeWire
+for the lingering Home Server user. If setup adds the user to the audio group,
+reboot for the services to pick up the new device permissions. For a Bluetooth
+speaker, select the headset or hands-free profile if its microphone is missing
+from the list. A USB audio device can expose both input and output without
+Bluetooth profile switching. If the selected device disconnects, Home Server
+retries it and keeps the same device selection.
+
+
 ## Features
 
 - **AI assistant** that runs commands, edits files, installs apps and schedules jobs, showing every step. Gemini built in; add Ollama, OpenRouter, OpenAI, Grok or any OpenAI-compatible model. Saved chats with markdown.
