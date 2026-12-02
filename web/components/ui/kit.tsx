@@ -14,6 +14,7 @@ import {
   siGooglechrome, siOllama, siOpenai, siAnthropic, siMistralai, siHuggingface, siX,
 } from "simple-icons";
 import { cn } from "@/lib/utils";
+import { ARRIVE, FAST, QUICK } from "../motion";
 import { copyText } from "../api";
 import { toast } from "./toast";
 
@@ -87,7 +88,7 @@ export function Tooltip({ label, children, side = "top", className }: { label: R
       if (!r) return;
       const s = side === "top" && r.top < 48 ? "bottom" : side;
       setPos({ x: r.left + r.width / 2, y: s === "top" ? r.top : r.bottom, side: s });
-    }, 280);
+    }, 80);
   };
   const hide = () => { clearTimeout(timer.current); setPos(null); };
   useEffect(() => {
@@ -104,7 +105,7 @@ export function Tooltip({ label, children, side = "top", className }: { label: R
           {pos && (
             <motion.span role="tooltip" className="tip" data-side={pos.side} style={{ left: pos.x, top: pos.y }}
               initial={{ opacity: 0, y: pos.side === "top" ? 4 : -4, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.98 }} transition={{ type: "spring", duration: 0.28, bounce: 0.15 }}>
+              exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: QUICK, ease: "easeOut" }}>
               {label}
             </motion.span>
           )}
@@ -159,7 +160,7 @@ export function Tabs<T extends string>({ items, value, onChange, className, size
         const on = t.id === value;
         return (
           <button key={t.id} type="button" role="tab" aria-selected={on} data-tab={t.id} className="tabs-item" onClick={() => onChange(t.id)}>
-            {on && <motion.span layoutId={`tabs-${id}`} className="tabs-pill" transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 38 }} />}
+            {on && <motion.span layoutId={`tabs-${id}`} className="tabs-pill" transition={reduced ? { duration: 0 } : { duration: FAST, ease: ARRIVE }} />}
             {t.icon && <span className="tabs-icon">{t.icon}</span>}
             <span>{t.label}</span>
             {t.count !== undefined && <span className="tabs-count">{t.count}</span>}
@@ -225,8 +226,8 @@ export function Select<T extends string>({ options, value, onChange, placeholder
       {typeof document !== "undefined" && createPortal(<AnimatePresence>
         {open && pos && (
           <motion.ul ref={menu} role="listbox" className="select-menu" style={{ position: "fixed", left: pos.left, top: pos.top, width: Math.max(pos.width, 180), right: "auto", transformOrigin: pos.up ? "bottom center" : "top center" }}
-            initial={{ opacity: 0, y: pos.up ? 6 : -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: pos.up ? 4 : -4, scale: 0.99 }} transition={{ type: "spring", duration: 0.3, bounce: 0.1 }}>
+            initial={{ opacity: 0, y: pos.up ? 6 : -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: pos.up ? 4 : -4, scale: 0.99, transition: { duration: QUICK, ease: ARRIVE } }} transition={{ duration: FAST, ease: ARRIVE }}>
             {options.map((o, i) => (
               <li key={o.value} role="option" aria-selected={o.value === value} className="select-option"
                 onPointerMove={() => setActive(i)} onClick={() => { onChange(o.value); setOpen(false); }}>
@@ -318,10 +319,10 @@ export function DialogHost() {
   return createPortal(
     <AnimatePresence>
       {req && (
-        <motion.div className="dlg-back" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onPointerDown={(e) => e.target === e.currentTarget && close(false)}>
+        <motion.div className="dlg-back" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: QUICK } }} transition={{ duration: FAST }} onPointerDown={(e) => e.target === e.currentTarget && close(false)}>
           <motion.form ref={form} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={req.body ? bodyId : undefined} className="dlg" onSubmit={(e) => { e.preventDefault(); close(true); }}
-            initial={{ opacity: 0, y: 16, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98 }}
-            transition={{ type: "spring", duration: 0.38, bounce: 0.16 }}>
+            initial={{ opacity: 0, y: 8, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: 0.98, transition: { duration: QUICK, ease: ARRIVE } }}
+            transition={{ duration: FAST, ease: ARRIVE }}>
             {req.icon && <span className="dlg-icon" data-danger={req.kind === "confirm" && req.danger || undefined}>{req.icon}</span>}
             <div id={titleId} className="dlg-title">{req.title}</div>
             {req.body && <div id={bodyId} className="dlg-body">{req.body}</div>}

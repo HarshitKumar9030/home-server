@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import {
-  Activity, AppWindow, Bot, Boxes, Globe, FolderOpen, Gauge, LogOut, Menu, Monitor, Network as NetIcon,
+  Activity, AppWindow, AudioLines, Bot, Boxes, Globe, FolderOpen, Gauge, LogOut, Menu, Monitor, Network as NetIcon,
   ScrollText, Server, Settings2, SquareTerminal, Workflow,
 } from "lucide-react";
 import { api, AuthError } from "@/components/api";
@@ -14,6 +14,7 @@ import { DialogHost } from "@/components/ui/kit";
 import Login from "@/components/Login";
 import Overview from "@/components/Overview";
 import Assistant from "@/components/Assistant";
+import Voice from "@/components/Voice";
 import Agents from "@/components/Agents";
 import Services from "@/components/Services";
 import Processes from "@/components/Processes";
@@ -33,6 +34,7 @@ const Desktop = dynamic(() => import("@/components/Desktop"), { ssr: false });
 const TABS = [
   { id: "overview", label: "Overview", icon: Gauge, sub: "Live health and history", group: "" },
   { id: "ai", label: "Assistant", icon: Bot, sub: "Ask the assistant to check, install or fix things", group: "" },
+  { id: "voice", label: "Voice", icon: AudioLines, sub: "Talk to your server", group: "" },
   { id: "agents", label: "Agents", icon: Workflow, sub: "Background jobs run by Gemini", group: "" },
   { id: "apps", label: "Apps", icon: AppWindow, sub: "Launch Minecraft, Jellyfin and more in one click", group: "Server" },
   { id: "games", label: "Game servers", icon: Server, sub: "Provision and manage servers with Pterodactyl", group: "Server" },
@@ -170,6 +172,7 @@ export default function Home() {
             {tab === "ai" ? <Assistant onAgents={() => go("agents")} /> : (
               <div className="content">
                 {tab === "overview" && <Overview onAsk={() => go("ai")} go={(t) => go(t as Tab)} />}
+                {tab === "voice" && <Voice />}
                 {tab === "agents" && <Agents />}
                 {tab === "apps" && <Apps />}
                 {tab === "games" && <GameServers />}

@@ -1,3 +1,5 @@
+@import "./motion-tokens.css";
+
 /* Home Server look, built on the Stageshow token set (references/looks.md):
    one warm neutral family, five inks, one blue accent, status colors only for status,
    depth from surface steps on dark, 12px insets, sentence case, one big number per card. */
@@ -877,3 +879,39 @@ html, body { overflow-x: clip; }
 .notif-body.md :is(ul, ol) { padding-inline-start: 17px; }
 .notif-body .md-code { font-size: inherit; }
 .notif-body .md-table :is(th, td) { padding: 5px 8px; }
+
+.voice { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
+.voice h2 { margin: 0; font-size: 18px; letter-spacing: -.025em; }
+.voice p { margin: 0; }
+.voice-console { min-height: 310px; display: grid; justify-items: center; align-content: center; gap: 12px; padding: 28px 20px; text-align: center; }
+.voice-console h2 { font-size: clamp(30px, 5vw, 44px); line-height: 1.08; }
+.voice-console .btn { margin-top: 4px; min-height: 44px; }
+.voice-console .faint { max-width: 35ch; font-size: 12px; }
+.voice-signal { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 22px; background: var(--ss-accent-soft); color: var(--ss-accent-text); transition: background var(--duration-fast) var(--ease-smooth-out), box-shadow var(--duration-fast) var(--ease-smooth-out); }
+.voice-signal[data-live="true"] { box-shadow: 0 0 0 4px var(--ss-accent-soft), inset 0 0 0 1px var(--ss-accent); }
+.voice-setup, .voice-answer { padding: 18px; }
+.voice-setup h2 { margin-bottom: 8px; }
+.voice-check { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--ss-line); }
+.voice-check:last-child { border: 0; padding-bottom: 0; }
+.voice-check > svg { color: var(--ss-accent-text); }
+.voice-check p { margin-top: 3px; font-size: 12px; color: var(--ss-text); overflow-wrap: anywhere; }
+.voice-check .btn { min-height: 40px; }
+.voice-answer { grid-column: 1 / -1; display: grid; gap: 10px; justify-items: start; overflow-wrap: anywhere; }
+.voice-answer a { color: var(--ss-accent-text); }
+@media (max-width: 860px) { .voice { grid-template-columns: minmax(0, 1fr); } }
+
+@media (prefers-reduced-motion: reduce) { .voice-signal { transition: none; } }
+.voice-beam { min-width: 0; }
+.voice-beam[data-thinking="true"]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: auto 10% 1px;
+  height: 3px;
+  background: linear-gradient(90deg, transparent 35%, var(--ss-accent) 50%, transparent 65%) 0 / 200% 100%;
+  animation: voice-thinking 1.35s var(--ease-smooth-out) infinite alternate;
+}
+@keyframes voice-thinking { to { background-position: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .voice-beam[data-thinking="true"]::after { animation: none; background-position: 50%; }
+}

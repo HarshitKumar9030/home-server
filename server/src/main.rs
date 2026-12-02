@@ -156,6 +156,7 @@ async fn main() -> anyhow::Result<ExitCode> {
         .route("/api/ai/providers/:id", axum::routing::delete(providers::remove))
         .route("/api/schedules", get(schedules::list))
         .route("/api/schedules/:id", axum::routing::delete(schedules::delete))
+        .route("/api/ai/voice", get(gemini::voice_status).post(gemini::voice))
         .route("/api/ai/stream", post(gemini::stream))
         .route("/api/ai/models", get(gemini::models))
         .route("/api/ai/search", post(gemini::search))

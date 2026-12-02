@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { api } from "./api";
-import { motion, ARRIVE } from "./motion";
+import { motion, ARRIVE, FAST } from "./motion";
 import { ServerIllo } from "./Illustrations";
 import { PasswordInput } from "./ui/password-input";
 
@@ -31,7 +31,7 @@ export default function Login({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="login">
-      <motion.form className="login-card" onSubmit={submit} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: ARRIVE }}>
+      <motion.form className="login-card" onSubmit={submit} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: FAST, ease: ARRIVE }}>
         <ServerIllo />
         <div className="wordmark" style={{ padding: 0 }}>Home Server</div>
         <div>

@@ -40,6 +40,26 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenMultipleDocuments()
     ) { files -> dashboard?.finishFileSelection(files) }
 
+    private var microphoneResult: ((Boolean) -> Unit)? = null
+    private val microphonePermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val callback = microphoneResult
+        microphoneResult = null
+        callback?.invoke(granted)
+    }
+
+    private fun requestMicrophone(callback: (Boolean) -> Unit) {
+        val permission = android.Manifest.permission.RECORD_AUDIO
+        if (checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            callback(true)
+        } else {
+            if (microphoneResult != null) return
+            microphoneResult = callback
+            microphonePermission.launch(permission)
+        }
+    }
+
     private var pendingDownload: LocalDownload? = null
     private val saveFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { destination ->
         val download = pendingDownload
@@ -139,6 +159,7 @@ class MainActivity : ComponentActivity() {
                 DashboardBrowser(
                     context = it,
                     address = address,
+                    requestMicrophone = ::requestMicrophone,
                     launchPicker = filePicker::launch,
                     saveLocalDownload = ::saveLocalDownload,
                     onLoading = { loading = it },
@@ -150,6 +171,16 @@ class MainActivity : ComponentActivity() {
                 if (dashboard?.view === it) dashboard = null
             },
         )
+    }
+
+    override fun onStart() {
+        super.onStart()
+        dashboard?.setForeground(true)
+    }
+
+    override fun onStop() {
+        dashboard?.setForeground(false)
+        super.onStop()
     }
 
     override fun onPause() {

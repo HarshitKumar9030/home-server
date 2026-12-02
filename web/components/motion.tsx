@@ -2,22 +2,27 @@
 // Motion primitives, following Stageshow's motion rules (references/motion.md):
 // two curves (travel and arrival), UI feedback as quick as a real product, nothing pops,
 // numbers roll rather than swap, exits leave as one motion. Reduced motion is honored globally.
-import { animate, AnimatePresence, motion, MotionConfig, useMotionValue, useTransform } from "motion/react";
+import { animate, AnimatePresence, motion, MotionConfig, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { useEffect, useRef } from "react";
 
 export const TRAVEL = [0.45, 0, 0.1, 1] as const;
-export const ARRIVE = [0.25, 0.8, 0.25, 1] as const;
+export const ARRIVE = [0.22, 1, 0.36, 1] as const;
+export const QUICK = 0.15;
+export const FAST = 0.25;
+export const PANEL_OPEN = 0.4;
+export const PANEL_CLOSE = 0.35;
 
 export function MotionRoot({ children }: { children: React.ReactNode }) {
-  return <MotionConfig reducedMotion="user" transition={{ duration: 0.22, ease: ARRIVE }}>{children}</MotionConfig>;
+  return <MotionConfig reducedMotion="user" transition={{ duration: FAST, ease: ARRIVE }}>{children}</MotionConfig>;
 }
 
 /** A view arriving: a short rise and fade, so a tab change reads as one surface replacing another. */
 export function Page({ id, children }: { id: string; children: React.ReactNode }) {
+  const reduced = useReducedMotion();
   return (
     <AnimatePresence mode="wait" initial={false}>
-      <motion.div key={id} className="page" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
-        transition={{ duration: 0.22, ease: ARRIVE }}>
+      <motion.div key={id} className="page" initial={{ opacity: 0, y: 8, filter: reduced ? "none" : "blur(3px)" }} animate={{ opacity: 1, y: 0, filter: "none" }} exit={{ opacity: 0, y: -4 }}
+        transition={{ duration: FAST, ease: ARRIVE }}>
         {children}
       </motion.div>
     </AnimatePresence>
@@ -25,10 +30,10 @@ export function Page({ id, children }: { id: string; children: React.ReactNode }
 }
 
 /** Children arrive in a short stagger (40 to 80ms apart). */
-export function Stagger({ children, className, style, gap = 0.05 }: { children: React.ReactNode; className?: string; style?: React.CSSProperties; gap?: number }) {
+export function Stagger({ children, className, style, gap = 0.04 }: { children: React.ReactNode; className?: string; style?: React.CSSProperties; gap?: number }) {
   return (
     <motion.div className={className} style={style} initial="hidden" animate="show"
-      variants={{ hidden: {}, show: { transition: { staggerChildren: gap } } }}>
+      variants={{ hidden: {}, show: { transition: { delayChildren: (index: number) => Math.min(index * gap, 0.28) } } }}>
       {children}
     </motion.div>
   );
@@ -66,8 +71,8 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
           <motion.div className="sheet-back" onClick={onClose}
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
           <motion.aside className="sheet" role="dialog" aria-modal="true"
-            initial={{ x: "-100%" }} animate={{ x: 0 }} exit={{ x: "-100%" }}
-            transition={{ duration: 0.32, ease: TRAVEL }}
+            initial={{ x: "-100%" }} animate={{ x: 0 }} exit={{ x: "-100%", transition: { duration: PANEL_CLOSE, ease: ARRIVE } }}
+            transition={{ duration: PANEL_OPEN, ease: ARRIVE }}
             drag="x" dragConstraints={{ left: 0, right: 0 }} dragElastic={{ left: 0.4, right: 0 }}
             onDragEnd={(_, i) => { if (i.offset.x < -80 || i.velocity.x < -400) onClose(); }}>
             {children}
@@ -89,10 +94,10 @@ export function Modal({ open, onClose, children, className }: { open: boolean; o
   return (
     <AnimatePresence>
       {open && (
-        <motion.div className="modal-back" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
+        <motion.div className="modal-back" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: QUICK } }} transition={{ duration: FAST }}>
           <motion.div className={className ? `modal ${className}` : "modal"} onClick={(e) => e.stopPropagation()}
-            initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 6, scale: 0.99 }}
-            transition={{ duration: 0.28, ease: ARRIVE }}>
+            initial={{ opacity: 0, y: 8, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: 0.98, transition: { duration: QUICK, ease: ARRIVE } }}
+            transition={{ duration: FAST, ease: ARRIVE }}>
             {children}
           </motion.div>
         </motion.div>

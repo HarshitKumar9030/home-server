@@ -107,6 +107,17 @@ pub fn declarations(allow_spawn: bool) -> Value {
     json!([{ "functionDeclarations": fns }])
 }
 
+pub fn voice_allowed(name: &str) -> bool {
+    matches!(name, "system_stats" | "web_search")
+}
+
+pub fn voice_declarations() -> Value {
+    let mut declarations = declarations(false);
+    declarations[0]["functionDeclarations"].as_array_mut().expect("tool declarations")
+        .retain(|tool| tool["name"].as_str().is_some_and(voice_allowed));
+    declarations
+}
+
 fn truncate(s: String, max: usize) -> String {
     if s.len() <= max {
         return s;
@@ -215,5 +226,21 @@ async fn http_request(args: &Value) -> Value {
             json!({ "status": status, "content_type": ct, "body": truncate(body, 20_000) })
         }
         Err(e) => json!({ "error": e.to_string() }),
+    }
+}
+
+#[cfg(test)]
+mod voice_tests {
+    use super::*;
+
+    #[test]
+    fn voice_exposes_only_health_and_search_tools() {
+        let declarations = voice_declarations();
+        let names: Vec<_> = declarations[0]["functionDeclarations"].as_array().unwrap()
+            .iter().filter_map(|tool| tool["name"].as_str()).collect();
+        assert_eq!(names, ["web_search", "system_stats"]);
+        for name in ["run_command", "http_request", "spawn_agent", "draft_email"] {
+            assert!(!voice_allowed(name));
+        }
     }
 }

@@ -23,6 +23,17 @@
   <img alt="Ubuntu" src="https://img.shields.io/badge/runs%20on-Ubuntu%20Server-E95420?logo=ubuntu&logoColor=white" />
 </p>
 
+## Voice assistant
+
+Open **Voice**, test the microphone and speaker, then select **Start listening**.
+Say **Hello** followed by a question, or say **Hello**, pause, and then ask.
+The server's Gemini model answers aloud and can look up live server stats and
+search Google. The Voice screen lists any sources returned by the search.
+Only requests after the wake word are sent to Home Server. Supported browsers
+may use an online speech recognition service. The Android app uses on-device
+recognition and speech playback when the necessary English speech packs are
+installed. Listening is available while the Voice screen is in the foreground.
+
 ## Features
 
 - **AI assistant** that runs commands, edits files, installs apps and schedules jobs, showing every step. Gemini built in; add Ollama, OpenRouter, OpenAI, Grok or any OpenAI-compatible model. Saved chats with markdown.

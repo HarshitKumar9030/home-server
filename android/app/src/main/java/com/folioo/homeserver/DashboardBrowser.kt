@@ -23,12 +23,14 @@ import androidx.core.view.doOnLayout
 internal class DashboardBrowser(
     private val context: Context,
     private val address: String,
+    requestMicrophone: ((Boolean) -> Unit) -> Unit,
     launchPicker: (Array<String>) -> Unit,
     private val saveLocalDownload: (LocalDownload) -> Unit,
     private val onLoading: (Boolean) -> Unit,
     private val onError: (String?) -> Unit,
 ) {
     private val origin = Uri.parse(address)
+    private val voice = VoiceBridge(context, requestMicrophone)
     private val cookies = CookieManager.getInstance()
     private var fileSelection: ValueCallback<Array<Uri>>? = null
     private var multipleFiles = false
@@ -58,12 +60,16 @@ internal class DashboardBrowser(
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                voice.disconnect()
                 onError(null)
                 onLoading(true)
             }
 
             override fun onPageFinished(view: WebView, url: String) {
-                if (sameOrigin(Uri.parse(url))) view.evaluateJavascript(VIEWPORT_FALLBACK, null)
+                if (sameOrigin(Uri.parse(url))) {
+                    view.evaluateJavascript(VIEWPORT_FALLBACK, null)
+                    voice.connect(view, origin)
+                }
                 onLoading(false)
             }
 
@@ -116,7 +122,10 @@ internal class DashboardBrowser(
 
     fun reload() = view.reload()
 
+    fun setForeground(active: Boolean) = voice.setForeground(active)
+
     fun close() {
+        voice.close()
         finishFileSelection(emptyList())
         view.stopLoading()
         view.destroy()

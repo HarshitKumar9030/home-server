@@ -3,6 +3,7 @@
 // and the popover keeps the history (agents, apps, disk, heat, failed services).
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { ARRIVE, FAST, QUICK } from "./motion";
 import { Markdown } from "./Markdown";
 import { api } from "./api";
 import { NotificationBell } from "./ui/notification-bell";
@@ -57,8 +58,8 @@ export default function Notifications({ size = 34 }: { size?: number }) {
       <NotificationBell count={unread} size={size} color="red" onClick={toggle} aria-expanded={open} />
       <AnimatePresence>
         {open && (
-          <motion.div className="notif-pop" role="region" aria-label="Notifications" initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.99 }} transition={{ type: "spring", duration: 0.35, bounce: 0.12 }}>
+          <motion.div className="notif-pop" role="region" aria-label="Notifications" initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.99, transition: { duration: QUICK, ease: ARRIVE } }} transition={{ duration: FAST, ease: ARRIVE }}>
             <div className="notif-head">
               <span className="strong">Notifications</span>
               {items.length > 0 && <button className="btn ghost" style={{ height: 26, marginLeft: "auto" }} onClick={() => api("/api/notifications", { method: "DELETE" }).then(load)}>Clear all</button>}

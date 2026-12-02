@@ -12,6 +12,12 @@ in Android Download Manager. Game provisioning and
 controls use the connected server's Pterodactyl configuration. Assistant and
 Agents use the AI providers configured on that server.
 
+Open **Voice** to test your microphone and speaker, check Gemini setup, and
+start listening for **Hello**. Android voice requires Android 12 or newer with
+on-device English recognition and an offline English text-to-speech voice.
+Listening stops when you leave Voice or put the app in the background. The
+server needs a Gemini API key and the matching dashboard and backend update.
+
 Build with JDK 17 or newer and Android SDK 37 using
 `./gradlew :app:assembleDebug` from this directory. The debug APK is written to
 `app/build/outputs/apk/debug/app-debug.apk`.
