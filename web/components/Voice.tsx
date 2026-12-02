@@ -33,6 +33,7 @@ export default function Voice() {
   const [geminiError, setGeminiError] = useState("");
   const [phase, setPhase] = useState<Phase>("off");
   const [mic, setMic] = useState("");
+  const [speechSetup, setSpeechSetup] = useState("");
   const [speaker, setSpeaker] = useState(false);
   const [error, setError] = useState("");
   const [transcript, setTranscript] = useState("");
@@ -116,6 +117,7 @@ export default function Voice() {
   }
 
   function onVoice(event: VoiceEvent) {
+    if (event.type === "setup") { setSpeechSetup(event.text ?? ""); return; }
     const state = current.current;
     if (state === "off") return;
     if (event.type === "paused") { stop(); return; }
@@ -162,7 +164,9 @@ export default function Voice() {
       device.current = openVoiceDevice(onVoice);
       setCapabilities(voiceCapabilities());
     };
-    const hide = () => { if (document.hidden) stop(); };
+    const hide = () => {
+      if (document.hidden && !voiceCapabilities().native) stop();
+    };
     const leave = () => stop();
     connect();
     checkGemini(controller.signal);
@@ -240,6 +244,13 @@ export default function Voice() {
         <div className="voice-check">
           <Mic size={17} /><div><strong>Microphone</strong><p>{mic ? `Heard “${mic}”` : capabilities.native ? "On-device English recognition" : capabilities.microphone ? "Browser recognition may process audio online." : "Speech recognition is unavailable here."}</p></div>
           <button className="btn" disabled={active || !capabilities.microphone} onClick={() => start(true)}>{mic && <Check size={14} />}Test mic</button>
+          {capabilities.native && <div className="voice-mic-setup">
+            <button className="btn ghost" disabled={active} onClick={() => {
+              setSpeechSetup("Checking Android speech setup…");
+              device.current?.download();
+            }}>Download offline English</button>
+            {speechSetup && <p role="status">{speechSetup}</p>}
+          </div>}
         </div>
         <div className="voice-check">
           <Volume2 size={17} /><div><strong>Speaker</strong><p>{capabilities.native ? "Android offline English voice" : "Browser text-to-speech"}</p></div>

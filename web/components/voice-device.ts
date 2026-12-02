@@ -1,4 +1,4 @@
-export type VoiceEvent = { type: "ready" | "result" | "end" | "error" | "speech-error" | "spoken" | "paused" | "level"; text?: string };
+export type VoiceEvent = { type: "ready" | "result" | "end" | "error" | "speech-error" | "spoken" | "paused" | "level" | "setup"; text?: string };
 
 interface Recognition {
   lang: string;
@@ -50,6 +50,7 @@ export function openVoiceDevice(receive: (event: VoiceEvent) => void) {
   }
 
   return {
+    download() { port?.postMessage(JSON.stringify({ type: "download" })); },
     listen() {
       if (port) { port.postMessage(JSON.stringify({ type: "listen" })); return; }
       const Recognizer = env.SpeechRecognition ?? env.webkitSpeechRecognition;

@@ -915,3 +915,5 @@ html, body { overflow-x: clip; }
 @media (prefers-reduced-motion: reduce) {
   .voice-beam[data-thinking="true"]::after { animation: none; background-position: 50%; }
 }
+.voice-mic-setup { grid-column: 2 / -1; }
+.voice-mic-setup .btn { margin-left: -8px; min-height: 36px; }

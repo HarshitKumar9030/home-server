@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.speech.ModelDownloadListener
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -68,6 +69,7 @@ internal class VoiceBridge(
                                 if (granted) listen() else send("error", "Microphone permission was denied.")
                             }
                         }
+                        "download" -> downloadSpeechModel()
                         "stop" -> stop()
                         "speak" -> speak(data.optString("text").take(3500))
                     }
@@ -122,11 +124,42 @@ internal class VoiceBridge(
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
         runCatching {
-            instance.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
-            })
+            instance.startListening(englishRecognition())
         }.onFailure { send("error", "Couldn’t start the microphone.") }
+    }
+
+    private fun englishRecognition() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+    }
+
+    private fun downloadSpeechModel() {
+        if (Build.VERSION.SDK_INT < 33 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+            send("setup", "Open Android speech settings to install offline English recognition.")
+            return
+        }
+        stop()
+        val instance = runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }.getOrElse {
+            send("setup", "Couldn’t open Android speech setup.")
+            return
+        }
+        recognizer = instance
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 34) {
+                instance.triggerModelDownload(englishRecognition(), context.mainExecutor, object : ModelDownloadListener {
+                    override fun onProgress(percent: Int) = report("Downloading offline English… $percent%")
+                    override fun onSuccess() = report("Offline English is ready. Test your microphone.")
+                    override fun onScheduled() = report("Android scheduled the download. Try the microphone once it finishes.")
+                    override fun onError(error: Int) = report("Android couldn’t download offline English (error $error). Check Android speech settings.")
+                    private fun report(message: String) {
+                        if (recognizer === instance) send("setup", message)
+                    }
+                })
+            } else {
+                instance.triggerModelDownload(englishRecognition())
+                send("setup", "Android was asked to download offline English. Test your microphone once it finishes.")
+            }
+        }.onFailure { send("setup", "Android couldn’t start the download. Check Android speech settings.") }
     }
 
     private fun speak(text: String) {
