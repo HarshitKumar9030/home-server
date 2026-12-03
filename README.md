@@ -37,11 +37,13 @@ installed. Listening is available while the Voice screen is in the foreground.
 ### Use a speaker connected to Ubuntu
 
 After updating Home Server, run `./deploy/speaker.sh` once as the Home Server
-user on Ubuntu. It installs Vosk for local speech recognition and eSpeak NG
-for local playback. Open **Voice → Server speaker**, choose the microphone
+user on Ubuntu. It installs Vosk for local speech recognition. Replies use
+Gemini text-to-speech and fall back to offline eSpeak NG if unavailable. Open **Voice → Server speaker**, choose the microphone
 and speaker, test playback, and start listening. The setting survives restarts
 and works with the dashboard closed. Audio before “Hello” is processed in
 memory on Ubuntu. Gemini receives the transcribed request and recent replies.
+After “Hello”, you have up to 25 seconds to start speaking. The assistant
+allows pauses while you finish and resumes listening after playback.
 
 The server user needs a working PipeWire-Pulse or PulseAudio session. If the
 laptop is headless, run `./deploy/speaker.sh --headless` to configure PipeWire

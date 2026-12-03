@@ -37,7 +37,7 @@ fn preferences() -> PathBuf {
     crate::data_dir().join("speaker.json")
 }
 
-fn worker(settings: &Settings, test: bool) -> Command {
+fn worker(settings: &Settings, test: bool, gemini_key: &str) -> Command {
     let mut command = Command::new(assets().join("venv/bin/python"));
     command
         .arg("-c")
@@ -45,6 +45,7 @@ fn worker(settings: &Settings, test: bool) -> Command {
         .arg(assets().join("model"))
         .arg(&settings.source)
         .arg(&settings.sink)
+        .env("GEMINI_API_KEY", gemini_key)
         .kill_on_drop(true);
     if test {
         command.arg("--test");
@@ -103,7 +104,7 @@ impl Speaker {
                 self.phase.send_replace("Setup required".into());
             } else {
                 self.phase.send_replace("Opening server microphone".into());
-                match worker(&settings, false)
+                match worker(&settings, false, &state.config.gemini_key)
                     .stdin(Stdio::piped())
                     .stdout(Stdio::piped())
                     .spawn()
@@ -290,15 +291,23 @@ pub async fn test_output(
             "Choose an available server speaker.".into(),
         ));
     }
-    let result =
-        tokio::time::timeout(Duration::from_secs(12), worker(&settings, true).output()).await;
-    if matches!(result, Ok(Ok(output)) if output.status.success()) {
-        Ok(Json(json!({"ok": true})))
-    } else {
-        Err((
+    let result = tokio::time::timeout(
+        Duration::from_secs(32),
+        worker(&settings, true, &state.config.gemini_key).output(),
+    )
+    .await;
+    match result {
+        Ok(Ok(output)) if output.status.success() => {
+            let offline = String::from_utf8_lossy(&output.stdout).lines().any(|line| {
+                serde_json::from_str::<Value>(line)
+                    .is_ok_and(|event| event["status"] == "Speaking with offline voice")
+            });
+            Ok(Json(json!({"ok": true, "offline": offline})))
+        }
+        _ => Err((
             StatusCode::BAD_GATEWAY,
             "The server could not play the sample on that speaker.".into(),
-        ))
+        )),
     }
 }
 

@@ -59,10 +59,12 @@ export default function ServerSpeaker() {
     setMessage("");
     try {
       const settings = { enabled: test ? false : !enabled, source: input, sink: output };
-      await api(test ? `${route}/test` : route, { method: test ? "POST" : "PUT", body: JSON.stringify(settings) });
-      if (test) setMessage("Sample played on the server speaker.");
-      const result = await api<SpeakerStatus>(route);
-      if (result?.settings) setStatus(result);
+      const result = await api<{ offline?: boolean }>(test ? `${route}/test` : route, { method: test ? "POST" : "PUT", body: JSON.stringify(settings) });
+      if (test) setMessage(result.offline
+        ? "The sample played with the offline voice. Gemini speech was unavailable."
+        : "Gemini voice sample played on the server speaker.");
+      const latest = await api<SpeakerStatus>(route);
+      if (latest?.settings) setStatus(latest);
     } catch (reason) {
       setError((reason as Error).message);
     } finally { setBusy(false); }
