@@ -33,7 +33,7 @@ export function Page({ id, children }: { id: string; children: React.ReactNode }
 export function Stagger({ children, className, style, gap = 0.04 }: { children: React.ReactNode; className?: string; style?: React.CSSProperties; gap?: number }) {
   return (
     <motion.div className={className} style={style} initial="hidden" animate="show"
-      variants={{ hidden: {}, show: { transition: { delayChildren: (index: number) => Math.min(index * gap, 0.28) } } }}>
+      variants={{ hidden: {}, show: { transition: { staggerChildren: gap } } }}>
       {children}
     </motion.div>
   );
