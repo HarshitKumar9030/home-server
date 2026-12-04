@@ -88,12 +88,6 @@ pub async fn generate(
             "Use an image prompt between 1 and 8,000 bytes.".into(),
         ));
     }
-    let _permit = GENERATION.try_acquire().map_err(|_| {
-        (
-            StatusCode::TOO_MANY_REQUESTS,
-            "An image is already being generated.".into(),
-        )
-    })?;
     let existing = if let Some(id) = req.conversation.as_deref() {
         if !crate::conversations::valid(id) {
             return Err((StatusCode::NOT_FOUND, "Chat not found.".into()));
@@ -106,25 +100,65 @@ pub async fn generate(
     } else {
         None
     };
+    let (id, format) = render(&state, prompt, &req.model).await?;
+    let now = chrono::Utc::now().timestamp_millis();
+    let chat_id = existing
+        .map(str::to_string)
+        .unwrap_or_else(crate::conversations::new_id);
+    let _guard = crate::conversations::lock(&chat_id).await;
+    let mut chat = if existing.is_some() {
+        crate::conversations::load(&chat_id).await.ok_or((
+            StatusCode::NOT_FOUND,
+            "Chat was deleted during generation.".into(),
+        ))?
+    } else {
+        crate::conversations::Conversation {
+            id: chat_id,
+            title: crate::conversations::title_from(prompt),
+            created: now,
+            ..Default::default()
+        }
+    };
+    chat.updated = now;
+    chat.turns.push(json!({ "role": "user", "text": prompt }));
+    chat.turns
+        .push(json!({ "role": "ai", "text": "", "image": id, "image_model": req.model }));
+    if let Err(error) = crate::conversations::save_checked(&chat).await {
+        crate::images::remove(id).await;
+        return Err(storage(error));
+    }
+    Ok(Json(
+        json!({ "id": id, "conversation": chat.id, "model": req.model, "mime": format.0 }),
+    ))
+}
+
+/// Calls the provider and stores the image; returns its id and mime. Shared by image mode and the chat tool.
+pub async fn render(state: &crate::AppState, prompt: &str, model: &str) -> Result<(Uuid, (&'static str, &'static str)), ApiError> {
+    let _permit = GENERATION.try_acquire().map_err(|_| {
+        (
+            StatusCode::TOO_MANY_REQUESTS,
+            "An image is already being generated.".into(),
+        )
+    })?;
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(180))
         .build()
         .map_err(upstream)?;
-    let request = if GEMINI.iter().any(|(id, _)| *id == req.model) {
+    let request = if GEMINI.iter().any(|(id, _)| *id == model) {
         if state.config.gemini_key.is_empty() {
             return Err(unconfigured());
         }
         client
             .post(format!(
                 "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
-                req.model
+                model
             ))
             .header("x-goog-api-key", &state.config.gemini_key)
             .json(&json!({
                 "contents": [{"parts": [{"text": prompt}]}],
                 "generationConfig": {"responseModalities": ["IMAGE"]}
             }))
-    } else if OPENAI.iter().any(|(id, _)| *id == req.model) {
+    } else if OPENAI.iter().any(|(id, _)| *id == model) {
         let key = image_key("OPENAI_IMAGE_API_KEY", "https://api.openai.com/v1").await;
         if key.is_empty() {
             return Err(unconfigured());
@@ -132,8 +166,8 @@ pub async fn generate(
         client
             .post("https://api.openai.com/v1/images/generations")
             .bearer_auth(key)
-            .json(&json!({"model": req.model, "prompt": prompt, "output_format": "png"}))
-    } else if XAI.iter().any(|(id, _)| *id == req.model) {
+            .json(&json!({"model": model, "prompt": prompt, "output_format": "png"}))
+    } else if XAI.iter().any(|(id, _)| *id == model) {
         let key = image_key("XAI_API_KEY", "https://api.x.ai/v1").await;
         if key.is_empty() {
             return Err(unconfigured());
@@ -141,7 +175,7 @@ pub async fn generate(
         client
             .post("https://api.x.ai/v1/images/generations")
             .bearer_auth(key)
-            .json(&json!({"model": req.model, "prompt": prompt, "response_format": "b64_json"}))
+            .json(&json!({"model": model, "prompt": prompt, "response_format": "b64_json"}))
     } else {
         return Err((StatusCode::BAD_REQUEST, "Unknown image model.".into()));
     };
@@ -185,38 +219,25 @@ pub async fn generate(
         "The provider returned an unsupported image.".into(),
     ))?;
     let id = Uuid::new_v4();
-    let now = chrono::Utc::now().timestamp_millis();
-    let chat_id = existing
-        .map(str::to_string)
-        .unwrap_or_else(crate::conversations::new_id);
-    let _guard = crate::conversations::lock(&chat_id).await;
-    let mut chat = if existing.is_some() {
-        crate::conversations::load(&chat_id).await.ok_or((
-            StatusCode::NOT_FOUND,
-            "Chat was deleted during generation.".into(),
-        ))?
-    } else {
-        crate::conversations::Conversation {
-            id: chat_id,
-            title: crate::conversations::title_from(prompt),
-            created: now,
-            ..Default::default()
-        }
-    };
-    crate::write_state(&path(id), &bytes)
-        .await
-        .map_err(storage)?;
-    chat.updated = now;
-    chat.turns.push(json!({ "role": "user", "text": prompt }));
-    chat.turns
-        .push(json!({ "role": "ai", "text": "", "image": id, "image_model": req.model }));
-    if let Err(error) = crate::conversations::save_checked(&chat).await {
-        crate::images::remove(id).await;
-        return Err(storage(error));
+    crate::write_state(&path(id), &bytes).await.map_err(storage)?;
+    Ok((id, format))
+}
+
+/// The first image model with a key, for the assistant's generate_image tool.
+pub async fn default_model(state: &crate::AppState) -> Option<String> {
+    models(State(state.clone())).await.0.first().and_then(|m| m["id"].as_str().map(String::from))
+}
+
+/// The chat assistant's generate_image tool.
+pub async fn tool(state: &crate::AppState, prompt: &str, model: Option<&str>) -> Value {
+    let prompt = prompt.trim();
+    if prompt.is_empty() || prompt.len() > 8_000 { return json!({ "error": "Use an image prompt between 1 and 8,000 bytes." }); }
+    let model = match model.filter(|m| !m.is_empty()) { Some(m) => m.to_string(), None => match default_model(state).await {
+        Some(m) => m, None => return json!({ "error": "No image model is configured. Set GEMINI_API_KEY, OPENAI_IMAGE_API_KEY or XAI_API_KEY." }) } };
+    match render(state, prompt, &model).await {
+        Ok((id, _)) => json!({ "image": id, "model": model, "url": format!("/api/ai/images/{id}"), "note": "The image is shown to the owner in the chat." }),
+        Err((_, e)) => json!({ "error": e }),
     }
-    Ok(Json(
-        json!({ "id": id, "conversation": chat.id, "model": req.model, "mime": format.0 }),
-    ))
 }
 
 pub async fn get(Path(id): Path<Uuid>) -> Result<Response, ApiError> {

@@ -368,7 +368,13 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
                   <div style={{ marginTop: 6 }}>
                     {t.steps.map((s, j) => s.name === "web_search" && s.result && !("error" in (s.result as object))
                       ? <div key={j} style={{ margin: "8px 0" }}><WebSearch sources={((s.result as { sources?: WebSource[] }).sources) ?? []} status="done" defaultOpen={false} /></div>
-                      : <ToolStep key={j} s={s} />)}
+                      : s.name === "generate_image" && s.result && "image" in (s.result as object)
+                        ? <div key={j}><ToolStep s={s} /><figure className="generated-image">
+                            <img src={`/api/ai/images/${(s.result as { image: string }).image}`} alt="Generated image" />
+                            <figcaption><span className="muted">{(s.result as { model?: string }).model}</span>
+                              <a className="btn" href={`/api/ai/images/${(s.result as { image: string }).image}`} download><Download size={14} /> Download</a></figcaption>
+                          </figure></div>
+                        : <ToolStep key={j} s={s} />)}
                   </div>
                   {t.steps.some((s) => s.name === "spawn_agent") && (
                     <button className="btn" style={{ margin: "6px 0 10px", display: "inline-flex" }} onClick={onAgents}><Workflow size={14} /> Open agents</button>

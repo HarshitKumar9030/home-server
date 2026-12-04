@@ -27,6 +27,14 @@ pub fn declarations(allow_spawn: bool) -> Value {
             }, "required": ["path", "content"] }
         }),
         json!({
+            "name": "generate_image",
+            "description": "Generate an image from a text prompt with an image model (Gemini, OpenAI or xAI, whichever has a key). The image is shown to the owner in the chat; do not describe it at length afterwards.",
+            "parameters": { "type": "object", "properties": {
+                "prompt": { "type": "string", "description": "A detailed description of the image" },
+                "model": { "type": "string", "description": "Optional image model id, e.g. gemini-3.1-flash-image, gpt-image-2.5-flare, grok-imagine-image-2.0" }
+            }, "required": ["prompt"] }
+        }),
+        json!({
             "name": "web_search",
             "description": "Search the web with Google and get a grounded answer with sources. Use for anything current: versions, docs, prices, news, how-tos.",
             "parameters": { "type": "object", "properties": { "query": { "type": "string" } }, "required": ["query"] }
@@ -161,6 +169,7 @@ pub fn call<'a>(state: &'a AppState, name: &'a str, args: &'a Value) -> futures:
                 Err(e) => json!({ "error": e.to_string() }),
             }
         }
+        "generate_image" => crate::images::tool(state, args["prompt"].as_str().unwrap_or_default(), args["model"].as_str()).await,
         "web_search" => match crate::gemini::web_search(state, args["query"].as_str().unwrap_or_default(), None).await {
             Ok(v) => v,
             Err(e) => json!({ "error": e.to_string() }),

@@ -18,14 +18,14 @@ export function MotionRoot({ children }: { children: React.ReactNode }) {
 
 /** A view arriving: a short rise and fade, so a tab change reads as one surface replacing another. */
 export function Page({ id, children }: { id: string; children: React.ReactNode }) {
+  // Enter-only: AnimatePresence mode="wait" could stall on fast tab switches and leave the old
+  // page exiting forever, so the new page never mounted. Keying remounts and replays the rise.
   const reduced = useReducedMotion();
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div key={id} className="page" initial={{ opacity: 0, y: 8, filter: reduced ? "none" : "blur(3px)" }} animate={{ opacity: 1, y: 0, filter: "none" }} exit={{ opacity: 0, y: -4 }}
-        transition={{ duration: FAST, ease: ARRIVE }}>
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <motion.div key={id} className="page" initial={{ opacity: 0, y: 8, filter: reduced ? "none" : "blur(3px)" }} animate={{ opacity: 1, y: 0, filter: "none" }}
+      transition={{ duration: FAST, ease: ARRIVE }}>
+      {children}
+    </motion.div>
   );
 }
 
