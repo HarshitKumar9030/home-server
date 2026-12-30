@@ -39,7 +39,7 @@ export default function Chart({
   const fmtT = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
   if (n < 2) {
-    return <div className="empty-note" style={{ height: height + 18 }}>Collecting data, the first points arrive within a few seconds.</div>;
+    return <div className="empty-note" style={{ height: height + 18, display: "grid", placeItems: "center" }}>Collecting data. The first points arrive in a few seconds.</div>;
   }
 
   return (
@@ -48,12 +48,12 @@ export default function Chart({
         <defs>
           {series.map((s) => (
             <linearGradient key={s.key} id={`g-${s.key}`} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0" stopColor={s.color} stopOpacity="0.22" />
+              <stop offset="0" stopColor={s.color} stopOpacity="0.14" />
               <stop offset="1" stopColor={s.color} stopOpacity="0" />
             </linearGradient>
           ))}
         </defs>
-        {[0.25, 0.5, 0.75].map((f) => <line key={f} className="chart-grid" x1="0" x2={W} y1={H * f} y2={H * f} />)}
+        {[0, 0.5].map((f) => <line key={f} className="chart-grid" x1="0" x2={W} y1={H * f} y2={H * f} />)}
         {series.map((s) => (
           <g key={s.key}>
             {fill && <path d={`${path(s.values)}L${W},${H}L0,${H}Z`} fill={`url(#g-${s.key})`} />}
@@ -61,6 +61,11 @@ export default function Chart({
           </g>
         ))}
       </svg>
+      <span className="chart-scale" style={{ top: 0 }}>{format(top)}</span>
+      <span className="chart-scale" style={{ top: height / 2 }}>{format(top / 2)}</span>
+      {hover === null && series.map((s) => (
+        <div key={s.key} className="chart-dot chart-now" style={{ left: "100%", top: (y(s.values[n - 1]) / H) * height, background: s.color }} />
+      ))}
       {hover !== null && (
         <>
           <div className="chart-hair" style={{ left: `${(hover / (n - 1)) * 100}%` }} />

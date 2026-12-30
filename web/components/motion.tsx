@@ -2,7 +2,7 @@
 // Motion primitives, following Stageshow's motion rules (references/motion.md):
 // two curves (travel and arrival), UI feedback as quick as a real product, nothing pops,
 // numbers roll rather than swap, exits leave as one motion. Reduced motion is honored globally.
-import { animate, AnimatePresence, motion, MotionConfig, useMotionValue, useReducedMotion, useTransform } from "motion/react";
+import { animate, AnimatePresence, motion, MotionConfig, useMotionValue, useTransform } from "motion/react";
 import { useEffect, useRef } from "react";
 
 export const TRAVEL = [0.45, 0, 0.1, 1] as const;
@@ -16,20 +16,25 @@ export function MotionRoot({ children }: { children: React.ReactNode }) {
   return <MotionConfig reducedMotion="user" transition={{ duration: FAST, ease: ARRIVE }}>{children}</MotionConfig>;
 }
 
-/** A view arriving: a short rise and fade, so a tab change reads as one surface replacing another. */
+/** A tab change happens many times a day, so it is only a quick fade: no travel, no blur.
+    Keyed and enter-only: an exit step could stall and leave the old page in place. */
 export function Page({ id, children }: { id: string; children: React.ReactNode }) {
-  // Enter-only: AnimatePresence mode="wait" could stall on fast tab switches and leave the old
-  // page exiting forever, so the new page never mounted. Keying remounts and replays the rise.
-  const reduced = useReducedMotion();
   return (
-    <motion.div key={id} className="page" initial={{ opacity: 0, y: 8, filter: reduced ? "none" : "blur(3px)" }} animate={{ opacity: 1, y: 0, filter: "none" }}
-      transition={{ duration: FAST, ease: ARRIVE }}>
+    <motion.div key={id} className="page" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: QUICK, ease: "easeOut" }}>
       {children}
     </motion.div>
   );
 }
 
-/** Children arrive in a short stagger (40 to 80ms apart). */
+/** Text that changes in place: the new words settle in, the box never waits on the old ones. */
+export function SwapText({ children }: { children: string }) {
+  return (
+    <motion.span key={children} style={{ display: "inline-block" }} initial={{ opacity: 0, y: 4, filter: "blur(2px)" }}
+      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ duration: FAST, ease: ARRIVE }}>{children}</motion.span>
+  );
+}
+
+/** Children arrive in a short stagger (40ms apart; keep the total under 300ms). */
 export function Stagger({ children, className, style, gap = 0.04 }: { children: React.ReactNode; className?: string; style?: React.CSSProperties; gap?: number }) {
   return (
     <motion.div className={className} style={style} initial="hidden" animate="show"
@@ -39,8 +44,8 @@ export function Stagger({ children, className, style, gap = 0.04 }: { children: 
   );
 }
 export const item = {
-  hidden: { opacity: 0, y: 10 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.5, ease: ARRIVE } },
+  hidden: { opacity: 0, y: 8 },
+  show: { opacity: 1, y: 0, transition: { duration: PANEL_OPEN, ease: ARRIVE } },
 };
 export const Item = motion.div;
 

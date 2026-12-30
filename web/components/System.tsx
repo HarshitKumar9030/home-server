@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Bot, KeyRound, MonitorSmartphone, Package, Power, RotateCcw, Timer, X } from "lucide-react";
+import { Bot, KeyRound, MonitorSmartphone, Package, Power, RotateCcw, X } from "lucide-react";
 import { api } from "./api";
 import { dialog } from "./ui/kit";
 import { toast } from "./ui/toast";
@@ -68,46 +68,31 @@ export default function System() {
   const left = sched?.at ? Math.max(0, Math.round((sched.at - now) / 1000)) : 0;
 
   return (
-    <div className="stack" style={{ maxWidth: 980 }}>
+    <div className="settings">
       <div className="card">
         <div className="card-head"><div className="card-title"><Package size={14} /> Software updates</div>
-          {u?.reboot_required && <span className="badge end" data-tone="warn">Reboot required</span>}</div>
-        <div className="big">{u?.count ?? "…"}<small>packages can be upgraded</small></div>
+          {u?.reboot_required && <span className="state"><span className="dot" data-tone="warn" /> Restart needed</span>}</div>
+        <div className="setting-lead">{!u ? "Checking for updates…" : u.count ? `${u.count} package${u.count === 1 ? "" : "s"} can be upgraded` : "Everything is up to date"}</div>
         {u && u.count > 0 && <div className="sub" style={{ marginTop: 8, lineHeight: 1.6 }}>{u.packages.slice(0, 24).join(", ")}{u.count > 24 ? `, and ${u.count - 24} more` : ""}</div>}
-        <div className="row-gap" style={{ marginTop: 14 }}>
-          <button className="btn primary" onClick={spawnUpgrade} disabled={!u?.count}><Bot size={14} /> Upgrade with an agent</button>
-        </div>
+        {!!u?.count && <div className="row-gap" style={{ marginTop: 14 }}>
+          <button className="btn primary" onClick={spawnUpgrade}><Bot size={14} /> Upgrade with an agent</button>
+        </div>}
       </div>
 
       <UpdateCard />
-      <LocalAccess />
       <AiProviders />
-      <GmailOutbox />
       <Schedules />
-
-      <div className="grid g2">
-        <div className="card">
-          <div className="card-head"><div className="card-title"><Timer size={14} /> Scheduled power</div>
-            {sched?.scheduled && <span className="badge end" data-tone="warn">{sched.mode === "reboot" ? "Reboot" : "Shutdown"} in {Math.floor(left / 3600) ? `${Math.floor(left / 3600)}h ` : ""}{Math.floor((left % 3600) / 60)}m {left % 60}s</span>}
-          </div>
-          <div className="muted" style={{ fontSize: 13, marginBottom: 12 }}>Tap the pencil, set a time, tap the tick, then choose what happens.</div>
-          <DurationPicker defaultValue={dur} onChange={setDur} onConfirm={setDur} maxHours={24} maxMinutes={59} className="justify-start" />
-          <div className="row-gap" style={{ marginTop: 14 }}>
-            <button className="btn" onClick={() => schedule("reboot")}><RotateCcw size={14} /> Reboot after</button>
-            <button className="btn" onClick={() => schedule("shutdown")}><Power size={14} /> Shut down after</button>
-            {sched?.scheduled && <button className="btn ghost" onClick={() => api("/api/power/schedule", { method: "DELETE" }).then(() => { toast.info("Cancelled"); loadSched(); }).catch((e) => toast.error((e as Error).message))}><X size={14} /> Cancel</button>}
-          </div>
-        </div>
-
-        <form className="card" onSubmit={changePw} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <div className="card-head" style={{ marginBottom: 2 }}><div className="card-title"><KeyRound size={14} /> Dashboard password</div></div>
+      <GmailOutbox />
+      <LocalAccess />
+        <form className="card" onSubmit={changePw}>
+          <div className="card-head"><div className="card-title"><KeyRound size={14} /> Dashboard password</div></div>
+          <div className="setting-form">
           <PasswordInput placeholder="Current password" value={cur} onChange={setCur} strength={false} className="max-w-none" />
           <PasswordInput placeholder="New password (10+ characters)" value={next} onChange={setNext} autoComplete="new-password" className="max-w-none" />
           <div style={{ height: 44 }} />
           <button className="btn primary" disabled={!cur || next.length < 10} style={{ alignSelf: "flex-start" }}>Change password</button>
+          </div>
         </form>
-      </div>
-
       <div className="card">
         <div className="card-head"><div className="card-title"><MonitorSmartphone size={14} /> Connect from anywhere</div></div>
         <div className="grid g2">
@@ -119,11 +104,19 @@ export default function System() {
       </div>
 
       <div className="card">
-        <div className="card-head"><div className="card-title"><Power size={14} /> Power now</div></div>
+        <div className="card-head"><div className="card-title"><Power size={14} /> Power</div>
+          {sched?.scheduled && <span className="state"><span className="dot" data-tone="warn" /> {sched.mode === "reboot" ? "Reboot" : "Shutdown"} in {Math.floor(left / 3600) ? `${Math.floor(left / 3600)}h ` : ""}{Math.floor((left % 3600) / 60)}m {left % 60}s</span>}</div>
         <div className="row-gap">
           <button className="btn" onClick={() => power("reboot")}><RotateCcw size={14} /> Reboot</button>
           <button className="btn danger" onClick={() => power("shutdown")}><Power size={14} /> Shut down</button>
         </div>
+          <div className="muted" style={{ fontSize: 13, margin: "22px 0 12px" }}>Or set a timer: tap the pencil, choose a time, tap the tick, then pick what happens.</div>
+          <DurationPicker defaultValue={dur} onChange={setDur} onConfirm={setDur} maxHours={24} maxMinutes={59} className="justify-start" />
+          <div className="row-gap" style={{ marginTop: 14 }}>
+            <button className="btn" onClick={() => schedule("reboot")}><RotateCcw size={14} /> Reboot after</button>
+            <button className="btn" onClick={() => schedule("shutdown")}><Power size={14} /> Shut down after</button>
+            {sched?.scheduled && <button className="btn ghost" onClick={() => api("/api/power/schedule", { method: "DELETE" }).then(() => { toast.info("Cancelled"); loadSched(); }).catch((e) => toast.error((e as Error).message))}><X size={14} /> Cancel</button>}
+          </div>
       </div>
     </div>
   );

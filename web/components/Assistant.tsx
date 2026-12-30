@@ -2,19 +2,22 @@
 // The assistant: a streaming Gemini chat that acts on the server, plus a web search agent.
 // Hold send to think harder (Quick, Think, Think deeply map to Gemini thinking levels).
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Download, Globe, Image as ImageIcon, MessageSquarePlus, PanelLeft, Trash2, Workflow } from "lucide-react";
+import { ArrowRight, AudioLines, Download, Globe, Image as ImageIcon, MessageSquarePlus, Mic, MicOff, PanelLeft, Square, Trash2, Workflow } from "lucide-react";
 import { Markdown } from "./Markdown";
 import { dialog, Tooltip } from "./ui/kit";
 import { api } from "./api";
 import { ToolStep, type Step } from "./Steps";
-import { motion, AnimatePresence, ARRIVE } from "./motion";
-import { ChatIllo } from "./Illustrations";
+import { motion, AnimatePresence, ARRIVE, FAST, PANEL_CLOSE, QUICK } from "./motion";
+import { BorderBeam } from "border-beam";
+import { VoiceBeam } from "voice-glow";
+import { liveBlocked, liveLabels, useLive, type LiveEvent } from "./live";
+import { useServer } from "./server";
 import { PromptBox, type PromptEffort } from "./ui/prompt-box";
 import { ModelPicker, type PickerModel } from "./ui/model-picker";
 import { AiStatus } from "./ui/ai-status";
 import { WebSearch, WebSearchAnswer, WebSearchCitation, type WebSource } from "./ui/web-search";
 import { toast } from "./ui/toast";
-import { BrandIcon, providerBrand } from "./ui/kit";
+import { BrandIcon, Orb, providerBrand, useDark } from "./ui/kit";
 import { Cpu } from "@phosphor-icons/react";
 import GridReveal from "./ui/grid-reveal";
 import ShatterText from "./ui/shatter-text";
@@ -22,7 +25,7 @@ import { useReducedMotion } from "motion/react";
 
 const HERO_PHRASES = ["What should your server do?", "Spin up a Minecraft world?", "Back up your photos tonight?", "Free up some disk space?", "Check why it's running hot?"];
 
-/** The empty-state heading: phrases shatter into the next one. Redrawn on theme change so the ink matches. */
+/** The heading on a quiet day: phrases shatter into the next one. Redrawn on theme change so the ink matches. */
 function HeroText() {
   const reduced = useReducedMotion();
   const [key, setKey] = useState("");
@@ -33,9 +36,10 @@ function HeroText() {
     m.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-accent"] });
     return () => m.disconnect();
   }, []);
-  if (reduced || !key) return <div className="empty-title">{HERO_PHRASES[0]}</div>;
+  // The canvas draws one line, so phones get plain text that can wrap.
+  if (reduced || !key || window.innerWidth <= 760) return <h1>{HERO_PHRASES[0]}</h1>;
   return (
-    <ShatterText key={key} phrases={HERO_PHRASES} className="hero-shatter" fontSize={24} fontWeight={600}
+    <ShatterText key={key} phrases={HERO_PHRASES} className="hero-shatter" fontSize={34} fontWeight={600} textAlign="left"
       particleCount={5000} displayDuration={3.2} shimmerWidth={90} scatterRadius={[12, 34]} />
   );
 }
@@ -52,7 +56,6 @@ const EFFORTS: PromptEffort[] = [
 ];
 const PLACEHOLDERS = ["Ask your server anything", "Why is the fan so loud?", "Install Jellyfin and point it at my Media folder", "Back up /srv/nas/Photos every night", "What's eating my disk?"];
 const SEARCH_PLACEHOLDERS = ["Search the web", "Best Minecraft server settings for 4 GB RAM", "Is my kernel version affected by the latest CVE?"];
-const SUGGESTIONS = ["Why is my server slow right now?", "Install Docker and run Jellyfin", "Set up nightly backups of /srv/nas", "Check disk health and clean up old logs"];
 
 const iconFor = (hint: string) => {
   const b = providerBrand(hint);
@@ -88,7 +91,15 @@ function Answer({ text, sources }: { text: string; sources: WebSource[] }) {
   );
 }
 
-export default function Assistant({ onAgents }: { onAgents: () => void }) {
+const orbFor = (status: string) => ({ thinking: "solving", researching: "searching", writing: "composing", generating: "shaping" } as const)[status as "thinking"] ?? "working";
+
+export default function Assistant({ onAgents, question, onAsked }: {
+  onAgents: () => void; question?: { id: number; text: string } | null; onAsked?: () => void;
+}) {
+  const { health, headline, suggestions, issues } = useServer();
+  const reduced = useReducedMotion();
+  const dark = useDark();
+  const asked = useRef(0);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [resuming, setResuming] = useState<string | null>(null);
   const [convId, setConvId] = useState<string | null>(null);
@@ -102,7 +113,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
   useEffect(() => {
     loadConvs();
     try { if (localStorage.getItem("hs-chats-open") === "0") setDesktopList(false); } catch {}
-    try { const last = localStorage.getItem("hs-chat"); if (last) openConv(last); } catch {}
+    try { const last = localStorage.getItem("hs-chat"); if (last && !question) openConv(last); } catch {}
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const narrow = window.matchMedia("(max-width: 760px)");
@@ -134,7 +145,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
     const timer = window.setInterval(() => void openConv(resuming, true), 2500);
     return () => window.clearInterval(timer);
   }, [resuming]); // eslint-disable-line react-hooks/exhaustive-deps
-  const newChat = () => { if (!busy) { setConvId(null); setTurns([]); setMobileList(false); } };
+  const newChat = () => { if (!busy && !calling) { setConvId(null); setTurns([]); setMobileList(false); } };
   const removeConv = async (c: Conv) => {
     if (!(await dialog.confirm({ title: "Delete this chat?", body: `"${c.title}" will be removed from the server.`, confirm: "Delete", danger: true, icon: <Trash2 size={18} /> }))) return;
     await api(`/api/conversations/${c.id}`, { method: "DELETE" }).catch(() => {});
@@ -195,7 +206,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
     } finally { setBusy(false); }
   };
 
-  const chat = async (message: string, effort: PromptEffort) => {
+  const chat = async (message: string, effort: PromptEffort, conversation: string | null = convId) => {
     const uid = ++seq.current, id = ++seq.current;
     setTurns((v) => [...v, { role: "user", id: uid, text: message }, { role: "ai", id, status: "thinking", steps: [], text: "", started: Date.now() }]);
     setBusy(true);
@@ -205,7 +216,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
       const res = await fetch("/api/ai/stream", {
         method: "POST", signal: ctl.signal, credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ message, model, effort: effort.id, conversation_id: convId ?? undefined }),
+        body: JSON.stringify({ message, model, effort: effort.id, conversation_id: conversation ?? undefined }),
       });
       if (!res.ok || !res.body) throw new Error((await res.text()) || res.statusText);
       const reader = res.body.getReader();
@@ -283,6 +294,51 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
     }
   };
 
+  // Talking: a Gemini Live call that writes into this chat as it goes.
+  const [canTalk, setCanTalk] = useState(false);
+  useEffect(() => { api<{ configured: boolean; live_model?: string }>("/api/ai/voice").then((v) => setCanTalk(v.configured && !!v.live_model)).catch(() => {}); }, []);
+  const spoken = useRef<{ user?: number; ai?: number }>({});
+  const reply = (change: (turn: AiTurn) => AiTurn) => {
+    if (spoken.current.ai) { patch<AiTurn>(spoken.current.ai, change); return; }
+    const id = spoken.current.ai = ++seq.current;
+    setTurns((all) => [...all, change({ role: "ai", id, status: "thinking", steps: [], text: "", started: Date.now() })]);
+  };
+  const finishSpoken = () => {
+    if (spoken.current.ai) patch<AiTurn>(spoken.current.ai, (t) => ({ ...t, status: "done", detail: undefined, elapsed: Math.round((Date.now() - t.started) / 1000) }));
+    spoken.current = {};
+  };
+  const live = useLive("assistant", (event: LiveEvent) => {
+    if (event.type === "heard") {
+      const { user, ai } = spoken.current;
+      if (user) { setTurns((all) => all.map((t) => t.role === "user" && t.id === user ? { ...t, text: t.text + event.text } : t)); return; }
+      const turn: Turn = { role: "user", id: ++seq.current, text: event.text };
+      spoken.current.user = turn.id;
+      setTurns((all) => { const at = ai ? all.findIndex((t) => t.id === ai) : -1; return at < 0 ? [...all, turn] : [...all.slice(0, at), turn, ...all.slice(at)]; });
+    } else if (event.type === "said") reply((t) => ({ ...t, status: "speaking", detail: undefined, text: t.text + event.text }));
+    else if (event.type === "working") reply((t) => ({ ...t, status: event.name === "web_search" ? "researching" : "working", detail: detailFor({ kind: "tool", name: event.name, args: event.args }) }));
+    else if (event.type === "step") reply((t) => ({ ...t, status: "thinking", detail: undefined, steps: [...t.steps, event.step] }));
+    else if (event.type === "turn") finishSpoken();
+    else if (event.type === "conversation") { setConvId(event.id); loadConvs(); }
+  });
+  const calling = live.phase !== "off";
+  useEffect(() => { if (!calling) { finishSpoken(); loadConvs(); } }, [calling]); // eslint-disable-line react-hooks/exhaustive-deps
+  const talk = () => {
+    const reason = liveBlocked();
+    if (reason) { toast.info("Can’t start a call here", { description: reason }); return; }
+    setMode("chat");
+    void live.start(convId);
+  };
+
+  // A question asked anywhere else in the app starts its own chat here.
+  useEffect(() => {
+    if (!question || asked.current === question.id) return;
+    asked.current = question.id;
+    onAsked?.();
+    if (busy || calling) { toast.info("Still working on the last reply", { description: "Ask again when it finishes." }); return; }
+    setMode("chat"); setConvId(null); setTurns([]);
+    void chat(question.text, EFFORTS[0], null);
+  }, [question]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const submit = (prompt: string, effort: PromptEffort) => {
     if (image) return generate(prompt);
     if (web) return search(prompt);
@@ -299,7 +355,7 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
     <div className="chat-wrap" data-list={showList || undefined}>
       {/* Chats rail: open shows titles; collapsed keeps a slim rail with new chat and the toggle */}
       <motion.aside className="convs" data-open={showList || undefined} initial={false}
-        animate={{ width: showList ? 256 : 56 }} transition={{ type: "spring", duration: 0.42, bounce: 0 }}>
+        animate={{ width: showList ? 252 : 56 }} transition={{ duration: PANEL_CLOSE, ease: ARRIVE }}>
         <div className="convs-head">
           <Tooltip label={showList ? "Collapse chats" : "Expand chats"} side="bottom">
             <button className="btn ghost icon" aria-label={showList ? "Collapse chats" : "Expand chats"} aria-expanded={showList} onClick={() => setShowList((v) => !v)}>
@@ -307,26 +363,26 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
             </button>
           </Tooltip>
           <AnimatePresence initial={false}>
-            {showList && <motion.span className="convs-title" initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -6 }} transition={{ duration: 0.18 }}>Chats</motion.span>}
+            {showList && <motion.span className="convs-title" initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -6 }} transition={{ duration: QUICK }}>Chats</motion.span>}
           </AnimatePresence>
           <Tooltip label="New chat" side="bottom">
-            <button className="btn ghost icon convs-newbtn" aria-label="New chat" onClick={newChat}><MessageSquarePlus size={16} /></button>
+            <button className="btn ghost icon convs-newbtn" aria-label="New chat" disabled={busy || calling} onClick={newChat}><MessageSquarePlus size={16} /></button>
           </Tooltip>
         </div>
         <AnimatePresence initial={false}>
           {showList && (
-            <motion.div key="list" className="convs-list" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.08, duration: 0.2 } }} exit={{ opacity: 0, transition: { duration: 0.1 } }}>
+            <motion.div key="list" className="convs-list" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: FAST } }} exit={{ opacity: 0, transition: { duration: QUICK } }}>
               {convs.length === 0 && <div className="faint" style={{ fontSize: 12.5, padding: "6px 10px" }}>Your chats are saved here, on the server.</div>}
               <AnimatePresence initial={false}>
                 {convs.map((c) => (
                   <motion.div key={c.id} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
                     className="conv" data-active={c.id === convId || undefined}>
-                    {c.id === convId && <motion.span layoutId="conv-pill" className="conv-pill" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
-                    <button type="button" className="conv-open" aria-current={c.id === convId ? "true" : undefined} disabled={busy} onClick={() => openConv(c.id)}>
+                    {c.id === convId && <motion.span layoutId="conv-pill" className="conv-pill" transition={{ duration: FAST, ease: ARRIVE }} />}
+                    <button type="button" className="conv-open" aria-current={c.id === convId ? "true" : undefined} disabled={busy || calling} onClick={() => openConv(c.id)}>
                       <span className="conv-title">{c.title}</span>
                       <span className="conv-time">{ago(c.updated)}</span>
                     </button>
-                    <button className="conv-del" aria-label={`Delete chat: ${c.title}`} disabled={busy} onClick={() => removeConv(c)}><Trash2 size={13} /></button>
+                    <button className="conv-del" aria-label={`Delete chat: ${c.title}`} disabled={busy || calling} onClick={() => removeConv(c)}><Trash2 size={13} /></button>
                   </motion.div>
                 ))}
               </AnimatePresence>
@@ -338,33 +394,34 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
       <div className="thread">
         <div className="thread-inner">
           {turns.length === 0 && (
-            <motion.div className="empty" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: ARRIVE }}>
-              <div style={{ display: "grid", placeItems: "center", marginBottom: 12 }}><ChatIllo /></div>
-              <HeroText />
-              <div className="muted">It can inspect, install, fix, search the web and automate. Hold send to think harder; long jobs run as background agents.</div>
-              <div className="suggest">
-                {SUGGESTIONS.map((s) => <button key={s} className="btn" onClick={() => { setMode("chat"); chat(s, EFFORTS[0]); }}>{s}</button>)}
+            <motion.div className="welcome" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: PANEL_CLOSE, ease: ARRIVE }}>
+              {health === "trouble" || health === "attention"
+                ? <><h1>{headline}</h1><p>{issues.filter((i) => i.tone !== "info").length > 1 ? `${issues.filter((i) => i.tone !== "info").map((i) => i.title).join(", and ")}. ` : ""}I can look into it, or help with anything else.</p></>
+                : <><HeroText /><p>I can inspect, install, fix and automate things on this server. Hold send to think harder.</p></>}
+              <div className="ideas">
+                {suggestions.map((s) => <button key={s} className="row row-link" onClick={() => { setMode("chat"); void chat(s, EFFORTS[0]); }}>{s}<ArrowRight size={15} className="row-go" /></button>)}
               </div>
             </motion.div>
           )}
           <AnimatePresence initial={false}>
             {turns.map((t) => {
               if (t.role === "user") return (
-                <motion.div key={t.id} className="msg-user" initial={{ opacity: 0, y: 14, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ type: "spring", duration: 0.45, bounce: 0.15 }} style={{ transformOrigin: "bottom right" }}>
+                <motion.div key={t.id} className="msg-user" initial={{ opacity: 0, y: 8, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ duration: FAST, ease: ARRIVE }} style={{ transformOrigin: "bottom right" }}>
                   {t.web && <Globe size={13} style={{ display: "inline", marginRight: 6, verticalAlign: -2, opacity: 0.85 }} />}{t.text}
                 </motion.div>
               );
               if (t.role === "search") return (
-                <motion.div key={t.id} className="msg-ai" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: ARRIVE }}>
+                <motion.div key={t.id} className="msg-ai" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: FAST, ease: ARRIVE }}>
                   <WebSearch sources={t.sources} status={t.status} query={t.query} label={t.error ? "Search failed" : undefined} />
                   {t.error && <div className="err" style={{ marginTop: 10 }}>{t.error}</div>}
                   {t.answer && <div style={{ marginTop: 14 }}><Answer text={t.answer} sources={t.sources} /></div>}
                 </motion.div>
               );
               return (
-                <motion.div key={t.id} className="msg-ai" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: ARRIVE }}>
-                  <AiStatus state={t.status} detail={t.detail} elapsed={t.elapsed} states={{ working: { label: "Running", active: true }, generating: { label: "Generating image", active: true } }} />
+                <motion.div key={t.id} className="msg-ai" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: FAST, ease: ARRIVE }}>
+                  <AiStatus state={t.status} detail={t.detail} elapsed={t.elapsed}
+                    icon={["done", "error", "speaking"].includes(t.status) ? undefined : <Orb state={orbFor(t.status)} />} states={{ working: { label: "Running", active: true }, generating: { label: "Generating image", active: true }, speaking: { label: "Speaking", active: true } }} />
                   <div style={{ marginTop: 6 }}>
                     {t.steps.map((s, j) => s.name === "web_search" && s.result && !("error" in (s.result as object))
                       ? <div key={j} style={{ margin: "8px 0" }}><WebSearch sources={((s.result as { sources?: WebSource[] }).sources) ?? []} status="done" defaultOpen={false} /></div>
@@ -404,6 +461,19 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
         {image && (imageModelsError || imageModelsLoading || !imageModels.length) && <p className="muted image-mode-status" role="status">
           {imageModelsError || (imageModelsLoading ? "Loading image models…" : "Image mode needs a Gemini, OpenAI, or xAI API key.")}
         </p>}
+        {live.error && !calling && <p className="err call-error" role="alert">{live.error}</p>}
+        {calling && <VoiceBeam className="call-beam" level={live.level} active={!reduced} paused={!!reduced} theme={dark ? "dark" : "light"} colorVariant="colorful" strength={0.6}>
+          <div className="call" role="group" aria-label="Live call">
+            <span className="call-state" role="status">
+              {live.phase === "connecting" || live.phase === "working" ? <Orb state={live.phase === "working" ? "working" : "connecting"} /> : <AudioLines size={18} aria-hidden />}
+              {live.muted && live.phase === "listening" ? "Microphone muted" : liveLabels[live.phase]}
+            </span>
+            <button className="btn" aria-pressed={live.muted} disabled={live.phase === "connecting"} onClick={() => live.mute(!live.muted)}>{live.muted ? <MicOff size={15} /> : <Mic size={15} />}{live.muted ? "Unmute" : "Mute"}</button>
+            <button className="btn primary" onClick={() => live.stop()}><Square size={13} />End</button>
+          </div>
+        </VoiceBeam>}
+        <div className="prompt-wrap" hidden={calling}>
+        {busy && !reduced && <div className="prompt-beam" aria-hidden><BorderBeam size="md" colorVariant="mono" theme={dark ? "dark" : "light"} borderRadius={24}><div className="prompt-beam-edge" /></BorderBeam></div>}
         <PromptBox
           className="prompt"
           onSubmit={submit}
@@ -419,14 +489,18 @@ export default function Assistant({ onAgents }: { onAgents: () => void }) {
                 ? imageModels.length > 0 && <ModelPicker models={imageModels} value={imageModel} onChange={setImageModel} />
                 : pickerModels.length > 0 && <ModelPicker models={pickerModels} value={model} onChange={setModel} />}
               <button type="button" className="chip-toggle" data-on={web || undefined} onClick={() => setMode(web ? "chat" : "web")} disabled={busy} aria-pressed={web}>
-                <Globe size={14} /> Search the web
+                <Globe size={14} /> <span className="chip-label">Search the web</span>
               </button>
               <button type="button" className="chip-toggle" data-on={image || undefined} onClick={() => setMode(image ? "chat" : "image")} disabled={busy} aria-pressed={image}>
-                <ImageIcon size={14} /> Create image
+                <ImageIcon size={14} /> <span className="chip-label">Create image</span>
               </button>
+              {canTalk && <button type="button" className="chip-toggle" onClick={talk} disabled={busy}>
+                <AudioLines size={14} /> <span className="chip-label">Talk</span>
+              </button>}
             </>
           }
         />
+        </div>
       </div>
     </div>
     </div>

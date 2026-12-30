@@ -1,17 +1,22 @@
 "use client";
 
-import { VoiceBeam, useMicrophone } from "voice-glow";
+import { useMicrophone } from "voice-glow";
+import { VoiceRing } from "voice-ring";
 import { useIsPresent, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, Check, Globe, Mic, Server, Square, Volume2 } from "lucide-react";
+import { Check, Globe, Mic, MicOff, Server, Square, Volume2 } from "lucide-react";
 import { api } from "./api";
-import { Chip } from "./ui/kit";
+import { useDark } from "./ui/kit";
 import ServerSpeaker from "./ServerSpeaker";
 import { Markdown } from "./Markdown";
+import { ToolStep, type Step } from "./Steps";
+import { liveBlocked, liveLabels, useLive, type LiveEvent } from "./live";
 import { afterHello, openVoiceDevice, voiceCapabilities, type VoiceEvent } from "./voice-device";
 
 type Phase = "off" | "starting" | "armed" | "request" | "thinking" | "speaking" | "test-mic" | "test-speaker";
 type Turn = { user: string; reply: string };
+type Line = { id: number; who: "you" | "server"; text: string } | { id: number; who: "tool"; step: Step };
+type Gemini = { configured: boolean; model: string; live_model?: string };
 type Source = { url: string; title: string };
 
 const labels: Record<Phase, string> = {
@@ -25,12 +30,23 @@ export default function Voice() {
   const reduced = useReducedMotion();
   const { stream, start: startMeter, stop: stopMeter } = useMicrophone({ constraints: {} });
   const meter = useRef(0);
-  const readLevel = useRef(() => meter.current);
+  // Speech synthesis has no audio to measure, so the ring breathes while it talks.
+  const helloLevel = useRef(() => current.current === "speaking" || current.current === "test-speaker"
+    ? 0.35 + 0.2 * Math.sin(performance.now() / 170) : meter.current);
+  const dark = useDark();
+  const [ringSize, setRingSize] = useState(300);
+  useEffect(() => {
+    const narrow = window.matchMedia("(max-width: 760px)");
+    const fit = () => setRingSize(narrow.matches ? 230 : 300);
+    fit();
+    narrow.addEventListener("change", fit);
+    return () => narrow.removeEventListener("change", fit);
+  }, []);
   const meterStop = useRef(stopMeter);
   const meterGeneration = useRef(0);
   useEffect(() => { meterStop.current = stopMeter; }, [stopMeter]);
   const [capabilities, setCapabilities] = useState({ native: false, microphone: false, speaker: false });
-  const [gemini, setGemini] = useState<{ configured: boolean; model: string }>();
+  const [gemini, setGemini] = useState<Gemini>();
   const [geminiError, setGeminiError] = useState("");
   const [phase, setPhase] = useState<Phase>("off");
   const [mic, setMic] = useState("");
@@ -47,6 +63,35 @@ export default function Voice() {
   const playback = useRef<number>(0);
   const session = useRef<AbortController | null>(null);
   const history = useRef<Turn[]>([]);
+
+  // A live conversation is the main way in; "Hello" stays for hands-free use and for devices without it.
+  const [noLive, setNoLive] = useState<string>();
+  const [hello, setHello] = useState(false);
+  const [lines, setLines] = useState<Line[]>([]);
+  const lineId = useRef(0);
+  const open = useRef<{ you?: number; server?: number }>({});
+  const live = useLive("voice", onLive);
+
+  function onLive(event: LiveEvent) {
+    if (event.type === "turn") { open.current = {}; return; }
+    if (event.type === "step") {
+      const line: Line = { id: ++lineId.current, who: "tool", step: event.step };
+      setLines((all) => [...all, line].slice(-40));
+      open.current.server = undefined;
+      return;
+    }
+    if (event.type !== "heard" && event.type !== "said") return;
+    const who = event.type === "heard" ? "you" : "server";
+    const at = open.current[who];
+    if (at) { setLines((all) => all.map((line) => line.id === at && line.who !== "tool" ? { ...line, text: line.text + event.text } : line)); return; }
+    const line: Line = { id: ++lineId.current, who, text: event.text };
+    const before = who === "you" ? open.current.server : undefined;
+    open.current[who] = line.id;
+    setLines((all) => {
+      const index = before ? all.findIndex((other) => other.id === before) : -1;
+      return (index < 0 ? [...all, line] : [...all.slice(0, index), line, ...all.slice(index)]).slice(-40);
+    });
+  }
 
   function move(next: Phase) {
     current.current = next;
@@ -70,7 +115,7 @@ export default function Voice() {
   function checkGemini(signal?: AbortSignal) {
     setGeminiError("");
     setGemini(undefined);
-    api<{ configured: boolean; model: string }>("/api/ai/voice", { signal })
+    api<Gemini>("/api/ai/voice", { signal })
       .then(setGemini)
       .catch((reason) => { if (!signal?.aborted) setGeminiError(reason.message); });
   }
@@ -170,6 +215,7 @@ export default function Voice() {
     };
     const leave = () => stop();
     connect();
+    setNoLive(liveBlocked());
     checkGemini(controller.signal);
     window.addEventListener("hs-voice-ready", connect);
     window.addEventListener("pagehide", leave);
@@ -193,7 +239,7 @@ export default function Voice() {
   }, []);
 
   useEffect(() => {
-    if (!present) stop();
+    if (!present) { stop(); live.stop(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [present]);
 
@@ -214,34 +260,56 @@ export default function Voice() {
     }
   }
 
-  const active = phase !== "off";
+  const calling = live.phase !== "off";
+  const useHello = hello || !!noLive;
+  const active = phase !== "off" || calling;
+  const geminiBlocked = geminiError ? geminiError : gemini && !gemini.configured ? "Add a Gemini API key on the server to use Voice." : "";
+  const blocked = !capabilities.microphone ? "This browser can’t recognise speech. Use Chrome, or the Android app."
+    : !capabilities.speaker ? "This browser can’t speak replies aloud."
+    : geminiBlocked;
   const listening = phase === "armed" || phase === "request" || phase === "test-mic";
   useEffect(() => {
     stream?.getAudioTracks().forEach((track) => { track.enabled = listening || phase === "starting"; });
   }, [stream, listening, phase]);
+  const ring = useHello || phase !== "off"
+    ? phase === "off" ? "idle" : listening ? "listening" : phase === "speaking" || phase === "test-speaker" ? "speaking" : "processing"
+    : live.phase === "off" ? "idle" : live.phase === "connecting" || live.phase === "working" ? "processing" : live.phase;
+  const label = calling ? (live.muted && live.phase === "listening" ? "Microphone muted" : liveLabels[live.phase])
+    : phase === "off" && !useHello ? "Ready" : labels[phase];
+  const title = useHello ? "Say “Hello”" : calling ? "Just talk" : "Talk to your server";
+  // During a call the headline is what was said last.
+  const latest = calling ? lines.filter((line) => line.who !== "tool").at(-1) : undefined;
   return (
     <div className="voice">
-      <VoiceBeam className="voice-beam" level={readLevel.current}
-        stream={listening ? stream : null} data-thinking={phase === "thinking"} active={!reduced && listening}
-        paused={!!reduced} colorVariant="colorful" strength={0.72}>
-        <section className="card voice-console" aria-labelledby="voice-wake">
-          <div className="voice-signal" data-live={phase === "armed" || phase === "request" || phase === "speaking"}>
-            <AudioLines size={30} strokeWidth={1.6} aria-hidden />
-          </div>
-          <Chip tone={active ? "accent" : undefined} role="status">{labels[phase]}</Chip>
-          <h2 id="voice-wake">Say “Hello”</h2>
-          <p className="muted">Then ask about your server or the web.</p>
-          <button className={active ? "btn" : "btn primary"} disabled={!active && (!capabilities.microphone || !capabilities.speaker || !gemini?.configured)}
-            onClick={() => active ? stop() : start()}>
-            {active ? <Square size={14} /> : <Mic size={15} />}
-            {active ? "Stop" : "Start listening"}
-          </button>
-          <p className="faint">Voice listens while this screen is open. Only requests after “Hello” go to Gemini.</p>
-          {error && <p className="err" role="alert">{error}</p>}
-        </section>
-      </VoiceBeam>
+      <section className="voice-stage" aria-labelledby="voice-title" data-calling={active || undefined}>
+        <div className="voice-ring" aria-hidden><VoiceRing size={ringSize} state={ring} theme={dark ? "dark" : "light"} paused={!!reduced || !present}
+          {...(useHello && listening && stream ? { stream } : { level: useHello ? helloLevel.current : live.level })} /></div>
+        <span className="state" role="status">{label}</span>
+        <h2 id="voice-title" data-who={latest?.who}>{latest ? <span key={latest.id}>{latest.text}</span> : title}</h2>
+        {!latest && <p className="muted">{useHello ? "Then ask about your server or the web." : calling ? "Interrupt whenever you like." : "Ask how it’s doing, or about anything on the web."}</p>}
+        <div className="voice-actions">
+          {calling
+            ? <>
+                <button className="btn" aria-pressed={live.muted} disabled={live.phase === "connecting"} onClick={() => live.mute(!live.muted)}>{live.muted ? <MicOff size={15} /> : <Mic size={15} />}{live.muted ? "Unmute" : "Mute"}</button>
+                <button className="btn primary" onClick={() => live.stop()}><Square size={13} />End</button>
+              </>
+            : active ? <button className="btn" onClick={() => stop()}><Square size={14} />Stop</button>
+            : useHello ? <button className="btn primary" disabled={!!blocked || !gemini} onClick={() => start()}><Mic size={15} />Start listening</button>
+            : <button className="btn primary" disabled={!gemini?.configured || noLive === undefined} onClick={() => { setLines([]); open.current = {}; void live.start(); }}><Mic size={15} />Start talking</button>}
+        </div>
+        {!active && (useHello ? blocked : geminiBlocked) && <p className="voice-blocked" role="status">{useHello ? blocked : geminiBlocked}</p>}
+        {!active && useHello && !blocked && noLive && <p className="voice-blocked" role="status">Live conversation is off. {noLive}</p>}
+        {(useHello ? error : live.error || error) && <p className="err" role="alert">{useHello ? error : live.error || error}</p>}
+        <p className="faint">{useHello ? "Voice listens while this screen is open. Only requests after “Hello” go to Gemini." : "During a call your microphone goes to Gemini. It ends when you leave this screen."}</p>
+        {!active && noLive === "" && (useHello
+          ? <button className="btn ghost" onClick={() => { setError(""); setHello(false); }}>Talk live instead</button>
+          : capabilities.microphone && <button className="btn ghost" onClick={() => { live.stop(); setHello(true); }}>Wait for “Hello” instead</button>)}
+      </section>
+      {!useHello && !calling && lines.length > 0 && <section className="voice-lines" aria-label="Last conversation">
+        {lines.map((line) => line.who === "tool" ? <ToolStep key={line.id} s={line.step} /> : <p key={line.id} data-who={line.who}><span className="sr-only">{line.who === "you" ? "You: " : "Server: "}</span>{line.text}</p>)}
+      </section>}
       <section className="card voice-setup" aria-labelledby="voice-setup">
-        <h2 id="voice-setup">Voice setup</h2>
+        <h2 id="voice-setup">Setup</h2>
         <div className="voice-check">
           <Mic size={17} /><div><strong>Microphone</strong><p>{mic ? `Heard “${mic}”` : capabilities.native ? "On-device English recognition" : capabilities.microphone ? "Browser recognition may process audio online." : "Speech recognition is unavailable here."}</p></div>
           <button className="btn" disabled={active || !capabilities.microphone} onClick={() => start(true)}>{mic && <Check size={14} />}Test mic</button>
@@ -260,7 +328,7 @@ export default function Voice() {
           }}>{speaker && <Check size={14} />}Play sample</button>
         </div>
         <div className="voice-check">
-          <Server size={17} /><div><strong>Gemini</strong><p>{geminiError || (gemini?.configured ? gemini.model : gemini ? "Set GEMINI_API_KEY on Home Server." : "Checking server configuration…")}</p></div>
+          <Server size={17} /><div><strong>Gemini</strong><p>{geminiError || (gemini?.configured ? (useHello ? gemini.model : gemini.live_model ?? gemini.model) : gemini ? "Set GEMINI_API_KEY on Home Server." : "Checking server configuration…")}</p></div>
           <button className="btn" disabled={active} onClick={() => checkGemini()}>Check again</button>
         </div>
         <div className="voice-check">
@@ -268,7 +336,7 @@ export default function Voice() {
         </div>
       </section>
       <ServerSpeaker />
-      {transcript && <section className="card voice-answer" aria-labelledby="voice-answer">
+      {useHello && transcript && <section className="card voice-answer" aria-labelledby="voice-answer">
         <h2 id="voice-answer">Latest reply</h2>
         <p className="muted">{transcript}</p>
         {answer && <div className="md"><Markdown text={answer} hideImages /></div>}

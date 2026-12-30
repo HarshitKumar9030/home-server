@@ -314,7 +314,7 @@ pub async fn stream(State(s): State<AppState>, Json(mut req): Json<ChatReq>) -> 
     Ok(Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(10))))
 }
 
-fn history_for(raw: Vec<Value>, turns: &[Value], gemini: bool) -> Vec<Value> {
+pub(crate) fn history_for(raw: Vec<Value>, turns: &[Value], gemini: bool) -> Vec<Value> {
     if raw.first().is_some_and(|first| first.get("parts").is_some() == gemini) {
         return raw;
     }
@@ -474,7 +474,7 @@ pub(crate) struct VoiceTurn {
 }
 
 pub async fn voice_status(State(s): State<AppState>) -> Json<Value> {
-    Json(json!({"configured": !s.config.gemini_key.is_empty(), "model": s.config.gemini_model}))
+    Json(json!({"configured": !s.config.gemini_key.is_empty(), "model": s.config.gemini_model, "live_model": s.config.gemini_live_model}))
 }
 
 pub async fn voice(State(s): State<AppState>, Json(req): Json<VoiceRequest>) -> Result<Json<Value>, (StatusCode, String)> {

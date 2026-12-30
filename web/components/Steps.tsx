@@ -8,7 +8,7 @@ function label(s: Step) {
   if (s.name === "run_command") return String(a.command ?? "");
   if (s.name === "read_file" || s.name === "write_file") return String(a.path ?? "");
   if (s.name === "spawn_agent") return String(a.name ?? "");
-  return s.name ?? "";
+  return String(a.query ?? "");
 }
 
 export function ToolStep({ s }: { s: Step }) {
@@ -20,8 +20,8 @@ export function ToolStep({ s }: { s: Step }) {
       <summary>
         {failed ? <X size={13} color="var(--ss-danger)" /> : <Check size={13} color="var(--ss-success)" />}
         <SquareTerminal size={13} />
-        <span>{s.name?.replace("_", " ")}</span>
-        <code>{label(s)}</code>
+        <span>{s.name?.replaceAll("_", " ")}</span>
+        {label(s) && <code>{label(s)}</code>}
         <ChevronRight size={13} style={{ marginLeft: "auto", flex: "none" }} />
       </summary>
       <pre>{body}</pre>

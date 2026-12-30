@@ -25,14 +25,24 @@
 
 ## Voice assistant
 
-Open **Voice**, test the microphone and speaker, then select **Start listening**.
-Say **Hello** followed by a question, or say **Hello**, pause, and then ask.
-The server's Gemini model answers aloud and can look up live server stats and
-search Google. The Voice screen lists any sources returned by the search.
-Only requests after the wake word are sent to Home Server. Supported browsers
-may use an online speech recognition service. The Android app uses on-device
-recognition and speech playback when the necessary English speech packs are
-installed. Listening is available while the Voice screen is in the foreground.
+Open **Voice** and select **Start talking** for a live conversation with Gemini
+Live. Speak normally and interrupt whenever you like. Voice can look up live
+server stats and search the web, but it cannot change anything.
+
+To have the server act on what you say, select **Talk** in the **Assistant**.
+Calls there have the same tools as the chat, ask before risky steps, and are
+saved as a chat you can carry on by typing.
+
+Live conversations need `GEMINI_API_KEY` in `server/.env` and an HTTPS address,
+because browsers only share the microphone over HTTPS. The key stays on the
+server. During a call your microphone audio goes to Gemini, and the call ends
+when you leave the screen. Set `GEMINI_LIVE_MODEL` to use another Live model.
+
+For hands-free use, or where live conversations are unavailable, choose
+**Wait for “Hello”**. Only requests after the wake word are sent to Home Server.
+Supported browsers may use an online speech recognition service. The Android app
+uses on-device recognition and playback when the English speech packs are
+installed.
 
 ### Use a speaker connected to Ubuntu
 

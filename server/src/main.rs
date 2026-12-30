@@ -12,6 +12,7 @@ mod extra;
 mod files;
 mod history;
 mod gemini;
+mod live;
 mod notify;
 mod memory;
 mod minecraft_status;
@@ -50,6 +51,9 @@ pub struct Config {
     pub session_secret: String,
     pub gemini_key: String,
     pub gemini_model: String,
+    /// The model behind spoken conversations; the URL only changes for tests.
+    pub gemini_live_model: String,
+    pub gemini_live_url: String,
     pub vnc_addr: String,
     pub web_dir: String,
     pub nas_root: String,
@@ -68,6 +72,8 @@ impl Config {
             password,
             gemini_key: get("GEMINI_API_KEY", ""),
             gemini_model: get("GEMINI_MODEL", "gemini-3.8-flash"),
+            gemini_live_model: get("GEMINI_LIVE_MODEL", "gemini-live-1"),
+            gemini_live_url: get("HS_GEMINI_LIVE_URL", "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"),
             vnc_addr: get("HS_VNC_ADDR", "127.0.0.1:5901"),
             web_dir: get("HS_WEB_DIR", "../web/out"),
             nas_root: get("HS_NAS_ROOT", "/srv/nas"),
@@ -182,6 +188,7 @@ async fn main() -> anyhow::Result<ExitCode> {
         .route("/api/agents/:id", get(agents::get).delete(agents::cancel))
         .route("/ws/terminal", get(terminal::ws))
         .route("/ws/vnc", get(vnc::ws))
+        .route("/ws/live", get(live::ws))
         .route_layer(middleware::from_fn_with_state(state.clone(), auth::require));
 
     let web = ServeDir::new(&config.web_dir)

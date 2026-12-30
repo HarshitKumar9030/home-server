@@ -10,6 +10,7 @@ import android.os.Environment
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -82,6 +83,16 @@ internal class DashboardBrowser(
             }
         }
         webChromeClient = object : WebChromeClient() {
+            // Live conversations: the microphone, only for the owner's own server.
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val microphone = PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                if (!sameOrigin(request.origin) || microphone !in request.resources) {
+                    request.deny()
+                    return
+                }
+                requestMicrophone { granted -> if (granted) request.grant(arrayOf(microphone)) else request.deny() }
+            }
+
             override fun onShowFileChooser(
                 webView: WebView,
                 callback: ValueCallback<Array<Uri>>,

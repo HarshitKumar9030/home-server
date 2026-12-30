@@ -188,9 +188,9 @@ export default function FileExplorer({ folderColor }: { folderColor: "black" | "
       )}
 
       {loaded && !err && shown.length > 0 && (
-        <AnimatePresence mode="wait" initial={false}>
+        <>
           {view === "list" ? (
-            <motion.div key={`list-${path}`} className="fx-list" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
+            <motion.div key={`list-${path}`} className="fx-list" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
               <div className="fx-row fx-head"><span>Name</span><span className="num">Size</span><span>Changed</span><span /></div>
               {shown.map((it, k) => {
                 const kind = kindOf(it);
@@ -216,7 +216,7 @@ export default function FileExplorer({ folderColor }: { folderColor: "black" | "
               })}
             </motion.div>
           ) : (
-            <motion.div key={`grid-${path}`} className="fx-grid" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
+            <motion.div key={`grid-${path}`} className="fx-grid" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
               {shown.map((it, k) => (
                 <motion.button key={it.name} type="button" className="fx-tile" onClick={() => open(it)}
                   initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1, transition: { duration: 0.3, ease: ARRIVE, delay: Math.min(k, 18) * 0.015 } }}>
@@ -230,7 +230,7 @@ export default function FileExplorer({ folderColor }: { folderColor: "black" | "
               ))}
             </motion.div>
           )}
-        </AnimatePresence>
+        </>
       )}
 
       {loaded && !err && items.length > 0 && shown.length === 0 && (

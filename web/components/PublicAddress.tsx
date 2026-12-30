@@ -6,7 +6,7 @@ import { ArrowSquareOut, Globe, Key, Lightning } from "@phosphor-icons/react";
 import { api } from "./api";
 import { BrandIcon, Chip, CopyChip, Bone, Tooltip, Tabs } from "./ui/kit";
 import { toast } from "./ui/toast";
-import { AnimatePresence, motion } from "./motion";
+import { motion } from "./motion";
 
 type Access = {
   cloudflare: { installed: boolean; active: boolean; domains: string[] };
@@ -15,12 +15,13 @@ type Access = {
 
 export default function PublicAddress() {
   const [a, setA] = useState<Access | null>(null);
+  const [failed, setFailed] = useState(false);
   const [mode, setMode] = useState<"domain" | "funnel">("domain");
   const [token, setToken] = useState("");
   const [domain, setDomain] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const load = () => api<Access>("/api/access").then(setA).catch(() => {});
+  const load = () => api<Access>("/api/access").then((v) => { setA(v); setFailed(false); }).catch(() => setFailed(true));
   useEffect(() => { load(); }, []);
 
   const urls = [
@@ -55,7 +56,7 @@ export default function PublicAddress() {
         {a && <Chip className="end" tone={urls.some((u) => u.live) ? "ok" : "warn"} icon={<span className="dot" data-tone={urls.some((u) => u.live) ? "ok" : "warn"} />}>{urls.some((u) => u.live) ? "Fixed URL live" : "No fixed URL yet"}</Chip>}
       </div>
 
-      {!a && <Bone w="45%" h={22} />}
+      {!a && (failed ? <p className="muted" role="status" style={{ marginTop: 0 }}>Couldn’t read your address. <button className="btn ghost" onClick={load}>Try again</button></p> : <Bone w="45%" h={22} />)}
       {a && urls.length > 0 && (
         <div className="stack" style={{ gap: 8, marginBottom: 14 }}>
           {urls.map((u) => (
@@ -79,9 +80,9 @@ export default function PublicAddress() {
         { id: "funnel", label: "Free, no domain", icon: <Lightning size={12} weight="bold" /> },
       ]} />
 
-      <AnimatePresence mode="wait" initial={false}>
+      <>
         {mode === "domain" ? (
-          <motion.form key="d" onSubmit={connect} className="addr-form" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.18 }}>
+          <motion.form key="d" onSubmit={connect} className="addr-form" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.15 }}>
             <ol className="addr-steps">
               <li>In Cloudflare Zero Trust, open <b>Networks → Tunnels</b> and create a tunnel. Your domain must use Cloudflare DNS.</li>
               <li>Under <b>Public hostname</b>, add e.g. <span className="mono">dash.yourdomain.com</span> → <span className="mono">http://localhost:8080</span>.</li>
@@ -97,7 +98,7 @@ export default function PublicAddress() {
             </div>
           </motion.form>
         ) : (
-          <motion.div key="f" className="addr-form" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.18 }}>
+          <motion.div key="f" className="addr-form" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.15 }}>
             <div className="muted" style={{ fontSize: 13 }}>
               Tailscale Funnel publishes the dashboard at your machine&apos;s permanent name
               {a?.tailscale.name ? <> (<span className="mono">{a.tailscale.name}</span>)</> : null}, with HTTPS, no domain or account at Cloudflare needed.
@@ -114,7 +115,7 @@ export default function PublicAddress() {
             )}
           </motion.div>
         )}
-      </AnimatePresence>
+      </>
     </div>
   );
 }

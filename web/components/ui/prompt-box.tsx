@@ -534,29 +534,6 @@ function PromptBox({
                 </span>
 
                 <div className="relative flex size-9 shrink-0 items-center justify-center">
-                    <AnimatePresence>
-                        {streaming && (
-                            <motion.span
-                                key="spinner"
-                                aria-hidden
-                                className="pointer-events-none absolute -inset-[3px] rounded-full"
-                                style={{
-                                    background: `conic-gradient(from 0deg, ${rgba(sent, 0)} 0%, ${rgba(sent, 0)} 35%, ${rgba(sent, 1)} 100%)`,
-                                    mask: 'radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px))',
-                                    WebkitMask: 'radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px))',
-                                }}
-                                initial={{ opacity: 0, scale: 0.85 }}
-                                animate={reduced ? { opacity: 1, scale: 1 } : { opacity: 1, scale: 1, rotate: 360 }}
-                                exit={{ opacity: 0, scale: 0.85 }}
-                                transition={{
-                                    opacity: { duration: 0.3 },
-                                    scale: SWAP,
-                                    rotate: { duration: 1.1, ease: 'linear', repeat: Infinity },
-                                }}
-                            />
-                        )}
-                    </AnimatePresence>
-
                     <motion.button
                         type="button"
                         data-slot="prompt-box-button"
@@ -618,7 +595,7 @@ function PromptBox({
                         className={cn(
                             'relative flex size-9 touch-none items-center justify-center overflow-hidden rounded-full transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/30',
                             ready
-                                ? 'cursor-pointer bg-[var(--ss-accent)] text-white'
+                                ? 'cursor-pointer bg-[var(--ss-primary)] text-[var(--ss-on-primary)]'
                                 : 'cursor-default bg-black/[0.06] text-[var(--ui-muted)] dark:bg-white/[0.08]',
                         )}
                     >

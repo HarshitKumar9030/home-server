@@ -13,6 +13,7 @@ import {
   siJellyfin, siNextcloud, siQbittorrent, siSyncthing, siTailscale, siUbuntu, siUptimekuma, siVscodium, siXfce,
   siGooglechrome, siOllama, siOpenai, siAnthropic, siMistralai, siHuggingface, siX,
 } from "simple-icons";
+import { ThinkingOrb, type OrbState } from "thinking-orbs";
 import { cn } from "@/lib/utils";
 import { ARRIVE, FAST, QUICK } from "../motion";
 import { copyText } from "../api";
@@ -74,6 +75,26 @@ export function BrandIcon({ name, size = 18, mono = false, className }: { name: 
 }
 export const hasBrand = (name: string) => name.startsWith("minecraft") || name in BRANDS;
 
+/* ---------------------------------------------------------------- Activity orb */
+
+/** Follows the theme so an effect is tuned for the surface it runs on. */
+export function useDark() {
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    const read = () => setDark(document.documentElement.dataset.theme === "dark");
+    read();
+    const m = new MutationObserver(read);
+    m.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => m.disconnect();
+  }, []);
+  return dark;
+}
+
+/** A small orb beside a label that already says what is happening. Only for waits over about 2 seconds. */
+export function Orb({ state = "working" }: { state?: OrbState }) {
+  return <ThinkingOrb state={state} size={20} aria-hidden="true" className="orb" />;
+}
+
 /* ---------------------------------------------------------------- Tooltip */
 
 export function Tooltip({ label, children, side = "top", className }: { label: ReactNode; children: ReactNode; side?: "top" | "bottom"; className?: string }) {
@@ -104,7 +125,7 @@ export function Tooltip({ label, children, side = "top", className }: { label: R
         <AnimatePresence>
           {pos && (
             <motion.span role="tooltip" className="tip" data-side={pos.side} style={{ left: pos.x, top: pos.y }}
-              initial={{ opacity: 0, y: pos.side === "top" ? 4 : -4, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+              initial={{ opacity: 0, y: pos.side === "top" ? 4 : -4, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: QUICK, ease: "easeOut" }}>
               {label}
             </motion.span>

@@ -2,7 +2,9 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Activity, ChevronRight, Copy, Plus, Square, HardDrive, ShieldCheck, Package, Cloud } from "lucide-react";
-import { BrandIcon, Bone, dialog } from "./ui/kit";
+import { BrandIcon, Bone, dialog, Orb } from "./ui/kit";
+import { elapsed } from "./Overview";
+import { useServer } from "./server";
 import { api, copyText } from "./api";
 import { toast } from "./ui/toast";
 import { type Step, ToolStep } from "./Steps";
@@ -11,8 +13,8 @@ import { AgentsIllo, Empty } from "./Illustrations";
 
 type Agent = { id: string; name: string; goal: string; status: string; steps: Step[]; result: string | null; started: string };
 
-const labels: Record<string, string> = { running: "Running", done: "Completed", failed: "Failed", cancelled: "Stopped" };
-const tone = (status: string) => ({ running: "accent", done: "ok", failed: "bad" }[status]);
+const labels: Record<string, string> = { running: "Working", done: "Finished", failed: "Failed", cancelled: "Stopped" };
+const runTone = (status: string) => ({ running: "run", done: "ok", failed: "bad" }[status]);
 const startedAt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function partialOutput(steps: Step[]) {
@@ -39,6 +41,7 @@ export default function Agents() {
   const [starting, setStarting] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const { refresh: refreshServer } = useServer();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -63,6 +66,8 @@ export default function Agents() {
   const cur = list?.find((run) => run.id === open) ?? list?.[0];
   const output = cur?.status === "done" && cur.result?.trim() ? cur.result : partialOutput(cur?.steps ?? []);
   const tools = cur?.steps.filter((step) => step.kind === "tool") ?? [];
+  const args = (tools.at(-1)?.args ?? {}) as Record<string, unknown>;
+  const last = tools.length ? String(args.command ?? args.path ?? args.query ?? tools.at(-1)?.name ?? "") : "";
   const running = list?.filter((run) => run.status === "running").length ?? 0;
 
   async function spawn(event: FormEvent) {
@@ -78,6 +83,7 @@ export default function Agents() {
       setName("");
       setGoal("");
       setRefresh((value) => value + 1);
+      refreshServer();
       toast.success("Agent started", { description: "You'll get a notification when it finishes." });
     } catch (error) { toast.error((error as Error).message); }
     finally { setStarting(false); }
@@ -122,8 +128,8 @@ export default function Agents() {
           </form>
         </details>
         <section className="agent-history" aria-label="Run history">
-          <div className="row-gap"><h2 className="card-title">Run history</h2>
-            {running > 0 && <span className="badge" data-tone="accent">{running} running</span>}
+          <div className="row-gap"><h2 className="card-title">Runs</h2>
+            {running > 0 && <span className="faint">{running} working</span>}
           </div>
           {failure && <p className="err" role="status">{failure} <button className="btn ghost" onClick={() => setRefresh((value) => value + 1)}>Retry</button></p>}
           {!list && !failure && <Bone w="65%" />}
@@ -132,7 +138,7 @@ export default function Agents() {
             onClick={() => setOpen(run.id)}>
             <strong>{run.name}</strong>
             <span className="agent-run-meta">
-              <span className="badge" data-tone={tone(run.status)}>{labels[run.status] ?? run.status}</span>
+              <span className="state">{run.status === "running" ? <Orb /> : <span className="dot" data-tone={runTone(run.status)} />}{labels[run.status] ?? run.status}</span>
               <time className="faint" dateTime={run.started}>{startedAt.format(new Date(run.started))}</time>
             </span>
           </button>)}</div>
@@ -141,9 +147,15 @@ export default function Agents() {
       {cur ? <article className="agent-detail" key={cur.id}>
         <header className="agent-detail-head">
           <div><h2>{cur.name}</h2><p className="muted">{cur.goal}</p></div>
-          <span className="badge" data-tone={tone(cur.status)}>{labels[cur.status] ?? cur.status}</span>
+          {cur.status !== "running" && <span className="state"><span className="dot" data-tone={runTone(cur.status)} />{labels[cur.status] ?? cur.status}</span>}
           {cur.status === "running" && <button className="btn" disabled={stopping} onClick={() => void stop(cur)}><Square size={13} /> Stop</button>}
         </header>
+        {cur.status === "running" && <div className="agent-now" role="status">
+          <Orb state={tools.length ? "working" : "solving"} />
+          <span>{tools.length ? "Last step" : "Getting started"}</span>
+          {last && <code>{last}</code>}
+          <time>{elapsed(cur.started)}</time>
+        </div>}
         <section className="agent-output" aria-label="Agent output">
           <div className="row-gap">
             <h3 className="card-title">{cur.status === "done" ? "Report" : "Output"}</h3>

@@ -1,10 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
-import { Cable, Globe, Laptop, Radio, Router, Smartphone, Monitor, Server, Wifi, WifiOff, Hash, Fingerprint, SquareTerminal } from "lucide-react";
-import { api } from "./api";
-import { Ring } from "./Chart";
+import { Cable, Globe, Laptop, Radio, Smartphone, Monitor, Server, Wifi, WifiOff, Hash, Fingerprint, SquareTerminal } from "lucide-react";
+import { LoadFailed, useLoad } from "./server";
 import { BrandIcon, CardSkeleton, Chip, CopyChip, RowsSkeleton, Tooltip } from "./ui/kit";
-import { Item, item, Stagger } from "./motion";
 import PublicAddress from "./PublicAddress";
 
 type N = {
@@ -24,8 +21,8 @@ function Empty({ icon, title, children }: { icon: React.ReactNode; title: string
 }
 
 export default function Network() {
-  const [n, setN] = useState<N | null>(null);
-  useEffect(() => { const l = () => api<N>("/api/network").then(setN).catch(() => {}); l(); const t = setInterval(l, 10000); return () => clearInterval(t); }, []);
+  const { data: n, error, reload } = useLoad<N>("/api/network", 10_000);
+  if (!n && error) return <LoadFailed what="the network" error={error} retry={reload} />;
   if (!n) return (
     <div className="stack">
       <div className="grid g3"><CardSkeleton /><CardSkeleton /><CardSkeleton /></div>
@@ -37,27 +34,21 @@ export default function Network() {
   const signal = n.wifi?.signal ?? 0;
 
   return (
-    <Stagger className="stack">
-      <Item variants={item}><PublicAddress /></Item>
-      <Item variants={item} className="grid g3">
+    <div className="settings">
+      <PublicAddress />
+      <div className="grid">
         <div className="card">
           <div className="card-head"><div className="card-title"><Wifi size={14} /> Wi-Fi</div>
             {n.wifi && <Chip className="end" tone={signal < 40 ? "warn" : "ok"} icon={<Radio size={12} />}>{signal < 40 ? "Weak" : signal < 70 ? "Good" : "Strong"}</Chip>}</div>
           {n.wifi ? (
-            <div className="row-gap" style={{ gap: 14, flexWrap: "nowrap" }}>
-              <Ring value={signal} size={52} tone={signal < 40 ? "var(--ss-warning)" : "var(--ss-success)"} />
-              <div style={{ minWidth: 0 }}>
-                <div className="big">{signal}<small>% signal</small></div>
-                <div className="chips" style={{ marginTop: 8 }}><Chip icon={<Router size={12} />}>{n.wifi.ssid}</Chip><Chip icon={<Hash size={12} />}>{n.wifi.rate}</Chip></div>
-              </div>
-            </div>
+            <div><div className="setting-lead">{n.wifi.ssid}</div><div className="muted">{signal}% signal, {n.wifi.rate}</div></div>
           ) : <Empty icon={<WifiOff size={18} />} title="No Wi-Fi link">Wired, or NetworkManager isn&apos;t running.</Empty>}
         </div>
         <div className="card">
           <div className="card-head"><div className="card-title"><BrandIcon name="tailscale" size={14} mono /> Tailscale</div>
             <Chip className="end" tone={ts?.state === "Running" ? "ok" : "warn"} icon={<span className="dot" data-tone={ts?.state === "Running" ? "ok" : "warn"} />}>{ts ? ts.state : "Not installed"}</Chip></div>
           {ts ? <>
-            <div className="big" style={{ fontSize: 20 }}>{ts.ip}</div>
+            <div className="setting-lead">Private access from your own devices</div>
             <div className="chips" style={{ marginTop: 8 }}><CopyChip value={ts.ip} icon={<Hash size={12} />} /><CopyChip value={ts.dns?.replace(/\.$/, "")} icon={<Globe size={12} />} /></div>
           </> : (
             <div className="stack" style={{ gap: 8 }}>
@@ -69,15 +60,15 @@ export default function Network() {
         <div className="card">
           <div className="card-head"><div className="card-title"><BrandIcon name="cloudflare" size={14} /> Cloudflare Tunnel</div>
             <Chip className="end" tone={n.cloudflared ? "ok" : undefined} icon={<span className="dot" data-tone={n.cloudflared ? "ok" : undefined} />}>{n.cloudflared ? "Connected" : "Off"}</Chip></div>
-          <div className="big" style={{ fontSize: 20 }}>{n.public_ip ?? "Unknown"}</div>
+          <div className="setting-lead">{n.public_ip ? `Public address ${n.public_ip}` : "Public address unknown"}</div>
           <div className="chips" style={{ marginTop: 8 }}>
             <Tooltip label="Your ISP shares this address between customers, so nothing can connect in. Tunnels connect out instead."><Chip tone="warn" icon={<Globe size={12} />}>CGNAT</Chip></Tooltip>
             <Chip icon={<Radio size={12} />}>No inbound ports</Chip>
           </div>
         </div>
-      </Item>
+      </div>
 
-      <Item variants={item} className="grid g2">
+      <div className="grid">
         <div className="card">
           <div className="card-head"><div className="card-title"><Cable size={14} /> Interfaces</div><span className="end faint" style={{ fontSize: 12 }}>{n.interfaces.length}</span></div>
           {n.interfaces.length === 0 ? <Empty icon={<Cable size={18} />} title="No interfaces reported">The <span className="mono">ip</span> command isn&apos;t available on this machine.</Empty>
@@ -105,9 +96,9 @@ export default function Network() {
             </div>
           )) : <Empty icon={<Laptop size={18} />} title="No devices yet">Phones and laptops on your tailnet show up here once Tailscale is running.</Empty>}
         </div>
-      </Item>
+      </div>
 
-      <Item variants={item} className="card card-flush">
+      <div className="card">
         <div className="card-head" style={{ paddingBottom: 12 }}><div className="card-title"><Radio size={14} /> Listening ports</div>
           <Tooltip label="Nothing here is reachable from the internet; only your LAN and tunnels can connect."><Chip className="end" icon={<Globe size={12} />}>LAN and tunnels only</Chip></Tooltip></div>
         {n.listening.length === 0 ? <Empty icon={<Radio size={18} />} title="Nothing listening">Or the <span className="mono">ss</span> command isn&apos;t available here.</Empty> : (
@@ -116,7 +107,7 @@ export default function Network() {
             <tbody>{n.listening.map((l, i) => <tr key={i}><td><Chip mono icon={<Hash size={11} />}>{l.addr}</Chip></td><td className="strong">{l.proc ?? ""}</td></tr>)}</tbody>
           </table>
         )}
-      </Item>
-    </Stagger>
+      </div>
+    </div>
   );
 }

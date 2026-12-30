@@ -1,16 +1,17 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+// Apps: what you already have comes first and is one click away; everything else is a quiet list below.
+import { useMemo, useState } from "react";
 import {
-  Box, Camera, Code2, Download, ExternalLink, Film, FolderSync, Gamepad2, Home as HomeIcon, KeyRound,
-  Activity, Play, Shield, Square, SquareTerminal, Cloud, LayoutGrid, Settings2,
-  Network as NetIcon, Plug, Globe, Monitor, Zap,
+  Activity, Box, Camera, Cloud, Code2, Download, ExternalLink, Film, FolderSync, Gamepad2, Home as HomeIcon, KeyRound,
+  Play, Settings2, Shield, SquareTerminal,
 } from "lucide-react";
 import { api } from "./api";
 import AppDashboard from "./AppDashboard";
 import { toast } from "./ui/toast";
 import { DeleteButton } from "./ui/delete-button";
-import { Modal, motion, AnimatePresence, Item, item, Stagger } from "./motion";
-import { BrandIcon, Chip, CopyChip, GridSkeleton, Tabs, Tooltip } from "./ui/kit";
+import { Modal } from "./motion";
+import { Bone, BrandIcon, Chip, CopyChip, Orb, Tabs, Tooltip } from "./ui/kit";
+import { LoadFailed, useLoad, useServer } from "./server";
 
 type Opt = { key: string; label: string; default: string; choices: string[] };
 type App = { id: string; name: string; category: string; about: string; port: number; web: boolean; installed: boolean; running: boolean; options: Opt[] };
@@ -20,12 +21,6 @@ const FALLBACK: Record<string, typeof Box> = {
   vaultwarden: KeyRound, "uptime-kuma": Activity, adguard: Shield, "home-assistant": HomeIcon,
   "code-server": Code2, qbittorrent: Download, syncthing: FolderSync,
 };
-const CAT_ICON: Record<string, React.ReactNode> = {
-  All: <LayoutGrid size={14} />, Games: <Gamepad2 size={14} />, Media: <Film size={14} />, Files: <FolderSync size={14} />,
-  Photos: <Camera size={14} />, Security: <KeyRound size={14} />, Monitoring: <Activity size={14} />, Network: <NetIcon size={14} />,
-  "Smart home": <HomeIcon size={14} />, Dev: <Code2 size={14} />, Downloads: <Download size={14} />,
-};
-
 function AppIcon({ a }: { a: App }) {
   const I = FALLBACK[a.id] ?? Box;
   return <span className="app-icon">{a.id.startsWith("minecraft") || ["jellyfin", "nextcloud", "immich", "vaultwarden", "uptime-kuma", "adguard", "home-assistant", "code-server", "qbittorrent", "syncthing"].includes(a.id)
@@ -33,18 +28,17 @@ function AppIcon({ a }: { a: App }) {
 }
 
 export default function Apps() {
-  const [data, setData] = useState<{ apps: App[]; lan_ip: string | null; tailscale_ip?: string | null; docker: boolean } | null>(null);
+  const { data, error, reload } = useLoad<{ apps: App[]; lan_ip: string | null; tailscale_ip?: string | null; docker: boolean }>("/api/apps", 6000);
+  const { refresh } = useServer();
   const [cat, setCat] = useState("All");
   const [setup, setSetup] = useState<App | null>(null);
   const [opts, setOpts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
   const [managed, setManaged] = useState<string | null>(null);
 
-  const load = () => api<{ apps: App[]; lan_ip: string | null; tailscale_ip?: string | null; docker: boolean }>("/api/apps").then(setData).catch(() => {});
-  useEffect(() => { load(); const t = setInterval(load, 6000); return () => clearInterval(t); }, []);
+  const load = async () => { await reload(); refresh(); };
 
-  const cats = useMemo(() => ["All", ...Array.from(new Set(data?.apps.map((a) => a.category) ?? []))], [data]);
-  const shown = data?.apps.filter((a) => cat === "All" || a.category === cat) ?? [];
+  const cats = useMemo(() => ["All", ...Array.from(new Set(data?.apps.filter((a) => !a.installed).map((a) => a.category) ?? []))], [data]);
   const host = data?.lan_ip ?? (typeof location !== "undefined" ? location.hostname : "server");
 
   const run = async (a: App, action: string) => {
@@ -76,88 +70,77 @@ export default function Apps() {
     setBusy(""); load();
   };
 
-  if (!data) return <div className="stack"><div className="tabs" style={{ width: 520, height: 38 }} /><GridSkeleton count={9} /></div>;
+  if (!data) return error ? <LoadFailed what="apps" error={error} retry={reload} /> : (
+    <div aria-busy="true"><Bone w={110} h={15} style={{ margin: "8px 0 18px" }} />
+      <div className="app-shelf">{[0, 1, 2].map((i) => <div key={i} className="app-live"><div className="app-live-head"><Bone w={40} h={40} r={12} /><Bone w="45%" /></div><Bone w={150} h={34} r={10} /></div>)}</div>
+    </div>
+  );
 
   const selected = data.apps.find((app) => app.id === managed && app.installed);
   if (selected) return <AppDashboard key={selected.id} app={selected} icon={<AppIcon a={selected} />}
     host={host} lanHost={data.lan_ip} tailscaleHost={data.tailscale_ip} busy={!!busy} close={() => setManaged(null)} action={(verb) => run(selected, verb)} />;
 
-  const running = data.apps.filter((a) => a.running).length;
+  const mine = data.apps.filter((a) => a.installed || busy === `${a.id}/install`).sort((a, b) => Number(b.running) - Number(a.running));
+  const category = cats.includes(cat) ? cat : "All";
+  const offers = data.apps.filter((a) => !mine.includes(a) && (category === "All" || a.category === category));
+  const choose = (a: App) => { setOpts(Object.fromEntries(a.options.map((o) => [o.key, o.default]))); setSetup(a); };
 
   return (
-    <div className="stack">
+    <div className="stack-lg">
       {!data.docker && (
-        <div className="card row-gap" style={{ padding: "12px 16px" }}>
+        <div className="notice" role="status">
           <BrandIcon name="docker" size={20} />
-          <span className="muted">Docker isn&apos;t installed yet, so apps can&apos;t start.</span>
-          <span className="faint">Re-run</span><Chip mono icon={<SquareTerminal size={12} />}>deploy/install.sh</Chip>
-          <span className="faint">or ask the assistant.</span>
+          <span>Apps need Docker, which isn&apos;t installed. Run <Chip mono icon={<SquareTerminal size={12} />}>deploy/install.sh</Chip> again, or ask the assistant.</span>
         </div>
       )}
-      <div className="row-gap" style={{ justifyContent: "space-between" }}>
-        <Tabs items={cats.map((c) => ({ id: c, label: c, icon: CAT_ICON[c], count: c === "All" ? data.apps.length : undefined }))} value={cat} onChange={setCat} />
-        <Chip tone={running ? "ok" : undefined} icon={<Zap size={12} />}>{running} running</Chip>
-      </div>
-      <AnimatePresence mode="wait">
-        <Stagger key={cat} className="grid g3" gap={0.03}>
-          {shown.map((a) => {
-            const working = busy.startsWith(`${a.id}/`);
-            const needsPassword = a.id === "code-server";
-            const game = a.id === "minecraft" || a.id === "minecraft-bedrock";
-            const addr = a.web ? `http://${host}:${a.port}` : `${host}:${a.port}`;
+
+      {mine.length > 0 && <section aria-labelledby="your-apps">
+        <h2 className="section-title" id="your-apps">Your apps</h2>
+        <div className="app-shelf">
+          {mine.map((a) => {
+            const verb = busy.startsWith(`${a.id}/`) ? busy.split("/")[1] : "";
+            const addr = `${a.web ? "http://" : ""}${host}:${a.port}`;
+            const status = verb ? { install: "Installing. This can take a few minutes.", start: "Starting", stop: "Stopping", restart: "Restarting", update: "Updating", uninstall: "Removing" }[verb] : a.running ? "Running" : "Stopped";
             return (
-              <Item key={a.id} variants={item} className="card app-card">
-                <div className="row-gap" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
+              <article key={a.id} className="app-live" data-on={a.running || undefined}>
+                <div className="app-live-head">
                   <AppIcon a={a} />
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div className="strong">{a.name}</div>
-                    <div className="faint" style={{ fontSize: 12 }}>{a.category}</div>
-                  </div>
-                  <AnimatePresence mode="wait" initial={false}>
-                    <motion.span key={working ? "w" : a.running ? "r" : a.installed ? "s" : "n"} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.2 }}>
-                      <Chip tone={working ? "accent" : a.running ? "ok" : a.installed ? "warn" : undefined}
-                        icon={<span className="dot" data-tone={working ? "run" : a.running ? "ok" : a.installed ? "warn" : undefined} />}>
-                        {working ? "Working" : a.running ? "Running" : a.installed ? "Stopped" : "Available"}
-                      </Chip>
-                    </motion.span>
-                  </AnimatePresence>
+                  <div className="row-text"><b>{a.name}</b><span className="state" role="status">{verb ? <Orb /> : <i className="dot" data-tone={a.running ? "ok" : undefined} />}{status}</span></div>
                 </div>
-                <div className="muted" style={{ marginTop: 10, fontSize: 13, lineHeight: 1.5, flex: 1 }}>{a.about}</div>
-                <div className="app-meta">
-                  {(!game || !a.installed) && <Tooltip label={a.web ? "Web interface port" : "Default game port"}><Chip icon={a.web ? <Globe size={12} /> : <Plug size={12} />}>Port {a.port}</Chip></Tooltip>}
-                  {a.web && <Tooltip label="Opens in your browser"><Chip icon={<Monitor size={12} />}>Web UI</Chip></Tooltip>}
-                  {a.running && !game && <CopyChip value={addr} icon={<Plug size={12} />} />}
-                </div>
-                <div className="row-gap" style={{ marginTop: 14 }}>
-                  {!a.installed && <>
-                    <motion.button whileTap={{ scale: 0.97 }} className="btn primary" disabled={working || !data.docker} onClick={() => { if (needsPassword) { setOpts(Object.fromEntries(a.options.map((o) => [o.key, o.default]))); setSetup(a); } else void install(a); }}>
-                      <Download size={14} /> Install
-                    </motion.button>
-                    {a.options.length > 0 && (
-                      <Tooltip label="Choose options first">
-                        <button className="btn ghost icon" disabled={working || !data.docker} aria-label="Install with options"
-                          onClick={() => { setOpts(Object.fromEntries(a.options.map((o) => [o.key, o.default]))); setSetup(a); }}><Settings2 size={15} /></button>
-                      </Tooltip>
-                    )}
-                  </>}
-                  {a.installed && a.running && a.web && <a className="btn primary" href={addr} target="_blank" rel="noopener"><ExternalLink size={14} /> Open</a>}
-                  {a.installed && !a.running && <button className="btn primary" disabled={working} onClick={() => run(a, "start")}><Play size={14} /> Start</button>}
-                  {a.installed && a.running && <button className="btn" disabled={working} onClick={() => run(a, "stop")}><Square size={13} /> Stop</button>}
+                <div className="app-live-actions">
                   {a.installed && <>
-                    <button className="btn" onClick={() => setManaged(a.id)}><Settings2 size={14} /> Manage</button>
+                    {a.running && a.web && <a className="btn primary" href={addr} target="_blank" rel="noopener"><ExternalLink size={14} /> Open</a>}
+                    {a.running && !a.web && <CopyChip value={addr} />}
+                    {!a.running && <button className="btn primary" disabled={!!verb} onClick={() => run(a, "start")}><Play size={14} /> Start</button>}
+                    {a.running && a.web && <button className="btn" disabled={!!verb} onClick={() => run(a, "stop")}>Stop</button>}
+                    <button className="btn" onClick={() => setManaged(a.id)}>Manage</button>
                     <Tooltip label="Uninstall, keeps data"><DeleteButton className="app-delete" onConfirm={() => run(a, "uninstall")} /></Tooltip>
                   </>}
                 </div>
-              </Item>
+              </article>
             );
           })}
-        </Stagger>
-      </AnimatePresence>
-      <div className="row-gap faint" style={{ fontSize: 12.5 }}>
-        <BrandIcon name="minecraft" size={14} /> Game servers behind CGNAT: friends on your
-        <Chip icon={<BrandIcon name="tailscale" size={12} mono />}>Tailscale</Chip>
-        network join at your Tailscale IP. For anyone else, ask the assistant to set up a playit.gg tunnel.
-      </div>
+        </div>
+      </section>}
+
+      {(offers.length > 0 || category !== "All") && <section aria-labelledby="more-apps">
+        <h2 className="section-title" id="more-apps">{mine.length ? "Add another" : "Pick your first app"}</h2>
+        {cats.length > 3 && <div className="toolbar"><Tabs size="sm" items={cats.map((c) => ({ id: c, label: c }))} value={category} onChange={setCat} /></div>}
+        <div className="app-find">
+          {offers.map((a) => (
+            <div key={a.id} className="app-offer">
+              <AppIcon a={a} />
+              <div className="row-text"><b>{a.name}</b><span>{a.about}</span><small>{a.category} · {a.web ? "opens in the browser" : "game server"} · port {a.port}</small></div>
+              <div className="row-end">
+                {a.options.length > 0 && a.id !== "code-server" && <Tooltip label="Choose options first"><button className="btn ghost icon" disabled={!data.docker || !!busy} aria-label={`Install ${a.name} with options`} onClick={() => choose(a)}><Settings2 size={15} /></button></Tooltip>}
+                <button className="btn" aria-label={`Install ${a.name}`} disabled={!data.docker || !!busy} onClick={() => { if (a.id === "code-server") choose(a); else void install(a); }}>Install</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>}
+
+      <p className="faint" style={{ margin: 0, fontSize: 13, maxWidth: "70ch" }}>Friends on your Tailscale network can join game servers at your Tailscale address. For anyone else, ask the assistant to set up a playit.gg tunnel.</p>
 
       <Modal open={!!setup} onClose={() => setSetup(null)}>
         {setup && (
@@ -178,7 +161,7 @@ export default function Apps() {
             </div>
             <div className="row-gap" style={{ padding: "0 18px 18px", justifyContent: "flex-end" }}>
               <button type="button" className="btn ghost" onClick={() => setSetup(null)}>Cancel</button>
-              <motion.button whileTap={{ scale: 0.97 }} className="btn primary" type="submit"><Download size={14} /> Install and start</motion.button>
+              <button className="btn primary" type="submit"><Download size={14} /> Install and start</button>
             </div>
           </form>
         )}

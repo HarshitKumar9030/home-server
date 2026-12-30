@@ -1,66 +1,61 @@
 "use client";
-import { useEffect, useState } from "react";
-import { Boxes, Play, RotateCw, ScrollText, Square, X } from "lucide-react";
+import { useState } from "react";
+import { Play, RotateCw, ScrollText, Square, X } from "lucide-react";
 import { api } from "./api";
-import { RowsSkeleton, BrandIcon } from "./ui/kit";
+import { RowsSkeleton, Tooltip } from "./ui/kit";
+import { LoadFailed, useLoad } from "./server";
 import { toast } from "./ui/toast";
-import { Modal, motion, AnimatePresence } from "./motion";
+import { Modal } from "./motion";
 import { ContainersIllo, Empty } from "./Illustrations";
 
 type C = { id: string; name: string; image: string; state: string; status: string; ports: string; cpu: string | null; mem: string | null };
 
 export default function Docker() {
-  const [data, setData] = useState<{ installed: boolean; containers: C[] } | null>(null);
+  const { data, error, reload: load } = useLoad<{ installed: boolean; containers: C[] }>("/api/docker", 5000);
   const [logs, setLogs] = useState<{ name: string; text: string } | null>(null);
   const [busy, setBusy] = useState("");
 
-  const load = () => api<{ installed: boolean; containers: C[] }>("/api/docker").then(setData).catch(() => {});
-  useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, []);
-
-  const act = async (c: C, a: string) => {
+  const act = async (c: C, a: "start" | "stop" | "restart") => {
     setBusy(c.id);
-    await toast.promise(api(`/api/docker/${c.id}/${a}`, { method: "POST" }), { loading: `${a[0].toUpperCase() + a.slice(1)}ing ${c.name}…`.replace("Stoping", "Stopping"), success: `${c.name}: ${a} done`, error: (e) => (e as Error).message }).catch(() => {});
+    await toast.promise(api(`/api/docker/${c.id}/${a}`, { method: "POST" }), { loading: `${{ start: "Starting", stop: "Stopping", restart: "Restarting" }[a]} ${c.name}…`, success: `${c.name} ${{ start: "started", stop: "stopped", restart: "restarted" }[a]}`, error: (e) => (e as Error).message }).catch(() => {});
     setBusy(""); load();
   };
 
-  if (!data) return <RowsSkeleton rows={5} cols={5} />;
+  const showLogs = (c: C) => api<string>(`/api/docker/${c.id}/logs`).then((text) => setLogs({ name: c.name, text })).catch((e) => toast.error(`Couldn’t read the logs of ${c.name}`, { description: (e as Error).message }));
+
+  if (!data) return error ? <LoadFailed what="containers" error={error} retry={load} /> : <RowsSkeleton rows={5} cols={5} />;
   if (!data.installed) return (
-    <div className="card"><Empty illo={<ContainersIllo />} title="Docker isn&apos;t installed">
+    <Empty illo={<ContainersIllo />} title="Docker isn&apos;t installed">
       Ask the assistant: &ldquo;Install Docker and add me to the docker group&rdquo;.
-    </Empty></div>
+    </Empty>
   );
 
-  const running = data.containers.filter((c) => c.state === "running").length;
+  const icon = (c: C, label: string, glyph: React.ReactNode, run: () => void) => (
+    <Tooltip label={label}><button className="btn ghost icon" aria-label={`${label} ${c.name}`} disabled={busy === c.id} onClick={run}>{glyph}</button></Tooltip>
+  );
+  const containers = [...data.containers].sort((a, b) => Number(b.state === "running") - Number(a.state === "running"));
 
   return (
     <>
-      <div className="card card-flush">
-        <div className="card-head" style={{ paddingBottom: 12 }}>
-          <div className="card-title"><BrandIcon name="docker" size={15} /> {running} of {data.containers.length} running</div>
-        </div>
-        <table>
-          <thead><tr><th>Container</th><th>State</th><th>Ports</th><th className="num">CPU</th><th className="num">Memory</th><th /></tr></thead>
-          <tbody>
-            <AnimatePresence initial={false}>{data.containers.map((c) => (
-              <motion.tr key={c.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                <td><div className="strong">{c.name}</div><div className="mono faint">{c.image}</div></td>
-                <td><span className="badge" data-tone={c.state === "running" ? "ok" : c.state === "exited" ? undefined : "warn"}><span className="dot" data-tone={c.state === "running" ? "ok" : undefined} />{c.status}</span></td>
-                <td className="mono faint" style={{ maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.ports || "none"}</td>
-                <td className="num">{c.cpu ?? "-"}</td>
-                <td className="num faint">{c.mem?.split(" / ")[0] ?? "-"}</td>
-                <td className="num" style={{ whiteSpace: "nowrap" }}>
-                  <button className="btn ghost icon" title="Logs" onClick={() => api<string>(`/api/docker/${c.id}/logs`).then((t) => setLogs({ name: c.name, text: t }))}><ScrollText size={14} /></button>
-                  {c.state === "running" ? <>
-                    <button className="btn ghost icon" disabled={busy === c.id} title="Restart" onClick={() => act(c, "restart")}><RotateCw size={14} /></button>
-                    <button className="btn ghost icon" disabled={busy === c.id} title="Stop" onClick={() => act(c, "stop")}><Square size={14} /></button>
-                  </> : <button className="btn ghost icon" disabled={busy === c.id} title="Start" onClick={() => act(c, "start")}><Play size={14} /></button>}
-                </td>
-              </motion.tr>
-            ))}</AnimatePresence>
-          </tbody>
-        </table>
-        {!data.containers.length && <Empty illo={<ContainersIllo />} title="No containers yet">Ask the assistant to set up Jellyfin, Immich or Nextcloud.</Empty>}
-      </div>
+      <ul className="rows">
+        {containers.map((c) => {
+          const on = c.state === "running";
+          return (
+            <li key={c.id} className="row">
+              <span className="dot" data-tone={on ? (/unhealthy/.test(c.status) ? "warn" : "ok") : c.state === "exited" ? undefined : "warn"} />
+              <div className="row-text"><b>{c.name}</b><span>{c.status}{c.ports ? ` · ${[...new Set([...c.ports.matchAll(/:(\d+)->/g)].map((m) => m[1]))].map((p) => `port ${p}`).join(", ")}` : ""}</span></div>
+              {on && <span className="row-state hide-narrow">{c.cpu ?? "0%"} CPU</span>}
+              {on && <span className="row-state hide-narrow">{c.mem?.split(" / ")[0] ?? ""}</span>}
+              <div className="row-end">
+                {icon(c, "Logs", <ScrollText size={14} />, () => showLogs(c))}
+                {on ? <>{icon(c, "Restart", <RotateCw size={14} className={busy === c.id ? "spin" : undefined} />, () => act(c, "restart"))}{icon(c, "Stop", <Square size={13} />, () => act(c, "stop"))}</>
+                  : icon(c, "Start", <Play size={14} />, () => act(c, "start"))}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {!containers.length && <Empty illo={<ContainersIllo />} title="No containers yet">Install an app, or ask the assistant to set one up.</Empty>}
       <Modal open={!!logs} onClose={() => setLogs(null)}>
         {logs && (<>
             <div className="card-head" style={{ padding: "12px 16px", margin: 0 }}>
